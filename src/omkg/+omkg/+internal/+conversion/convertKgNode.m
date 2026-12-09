@@ -296,7 +296,9 @@ function path = propertyPath(ancestors)
 end
 
 function tf = isText(value)
-    tf = ischar(value) || isstring(value) || iscellstr(value);
+% Cell values are handled as linked or embedded nodes before this is
+% reached, so only char and string arrive here.
+    tf = ischar(value) || isstring(value);
 end
 
 function tf = isLinkedNode(node)
