@@ -125,14 +125,18 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
             % conversion, which reads a plain date but not that form, so
             % the text is read here with the parser openMINDS uses when it
             % reads a document. Text the parser cannot read is reported as
-            % a failed conversion, so the instance that carried it is named
-            % rather than the bare datetime error reaching the caller.
+            % a failed conversion that names the instance, the property and
+            % the text, since one instance can carry several date-time
+            % properties, e.g. startTime and endTime.
             try
                 currentPropertyValue = openminds.internal.utility.parseIsoDateTime( ...
                     string(currentPropertyValue));
             catch MECause
+                unreadableText = sprintf( ...
+                    "Could not read ""%s"" as a date or date-time for property ""%s"".", ...
+                    string(currentPropertyValue), currentPropertyName);
                 throw(conversionFailed(class(omDummyNode), identifier, ...
-                    options.Ancestors, MECause))
+                    options.Ancestors, MECause, unreadableText))
             end
         elseif ischar(currentPropertyValue)
             % Todo: Consider if this should be added to user preferences class.
@@ -236,15 +240,27 @@ function unresolvedNode = createUnresolvedNode(node, expectedObject)
     end
 end
 
-function ME = conversionFailed(className, identifier, ancestors, cause)
+function ME = conversionFailed(className, identifier, ancestors, cause, detail)
 % conversionFailed - Exception naming the instance a conversion failed on
 %
 %   The cause carries what was wrong with the data; this message says
 %   which instance, and where it sits when it is embedded, so a caller
-%   that converts a page of instances can name the one it left out.
+%   that converts a page of instances can name the one it left out. A
+%   detail, when given, is appended to the message as a further sentence.
 
-    ME = MException('OMKG:ConvertKGNode:ConversionFailed', '%s', ...
-        failureMessage(className, identifier, ancestors));
+    arguments
+        className
+        identifier
+        ancestors
+        cause (1,1) MException
+        detail (1,1) string = ""
+    end
+
+    failureText = string(failureMessage(className, identifier, ancestors));
+    if strlength(detail) > 0
+        failureText = failureText + " " + detail;
+    end
+    ME = MException("OMKG:ConvertKGNode:ConversionFailed", "%s", failureText);
     ME = ME.addCause(cause);
 end
 
