@@ -124,9 +124,16 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
             % validate name-value pairs with MATLAB's implicit datetime
             % conversion, which reads a plain date but not that form, so
             % the text is read here with the parser openMINDS uses when it
-            % reads a document.
-            currentPropertyValue = openminds.internal.utility.parseIsoDateTime( ...
-                string(currentPropertyValue));
+            % reads a document. Text the parser cannot read is reported as
+            % a failed conversion, so the instance that carried it is named
+            % rather than the bare datetime error reaching the caller.
+            try
+                currentPropertyValue = openminds.internal.utility.parseIsoDateTime( ...
+                    string(currentPropertyValue));
+            catch MECause
+                throw(conversionFailed(class(omDummyNode), identifier, ...
+                    options.Ancestors, MECause))
+            end
         elseif ischar(currentPropertyValue)
             % Todo: Consider if this should be added to user preferences class.
             convertChar = getpref('omkg', 'ConvertChar', false);
@@ -160,10 +167,8 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
             nvPairs = [propertyNames; propertyValues];
             omNode = openminds.fromTypeName(type, identifier, nvPairs(:));
         catch MECause
-            ME = MException('OMKG:ConvertKGNode:ConversionFailed', '%s', ...
-                failureMessage(class(omDummyNode), identifier, options.Ancestors));
-            ME = ME.addCause(MECause);
-            throw(ME)
+            throw(conversionFailed(class(omDummyNode), identifier, ...
+                options.Ancestors, MECause))
         end
     end
 end
@@ -229,6 +234,18 @@ function unresolvedNode = createUnresolvedNode(node, expectedObject)
         unresolvedNode = feval(class(expectedObject), ...
             'id', node.at_id, 'IsReference', true);
     end
+end
+
+function ME = conversionFailed(className, identifier, ancestors, cause)
+% conversionFailed - Exception naming the instance a conversion failed on
+%
+%   The cause carries what was wrong with the data; this message says
+%   which instance, and where it sits when it is embedded, so a caller
+%   that converts a page of instances can name the one it left out.
+
+    ME = MException('OMKG:ConvertKGNode:ConversionFailed', '%s', ...
+        failureMessage(className, identifier, ancestors));
+    ME = ME.addCause(cause);
 end
 
 function message = failureMessage(className, identifier, ancestors)
