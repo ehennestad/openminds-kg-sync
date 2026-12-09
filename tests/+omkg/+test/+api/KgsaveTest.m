@@ -118,6 +118,46 @@ classdef KgsaveTest < matlab.unittest.TestCase
                 'Expected createNewInstance called once per instance');
         end
 
+        function testCreateReusesBlankNodeUuid(testCase)
+            % The local blank-node UUID is sent as the KG instance id, so
+            % every save of the same local instance targets the same KG id
+            uuid = "9b2f1c2e-7d4a-4f0b-8c6d-3a5e1f2b4c7d";
+            instance = testCase.TestInstances(1);
+            instance.id = "_:" + uuid;
+
+            kgsave(instance, 'Client', testCase.MockClient, 'Verbose', false);
+
+            call = testCase.MockClient.getLastCallFor('createNewInstanceWithId');
+            testCase.verifyEqual(string(call.args{1}), uuid, ...
+                'Expected the blank-node UUID to be used as the KG instance id');
+        end
+
+        function testCreateGeneratesUuidForNonUuidBlankNode(testCase)
+            % A blank-node label that is not a UUID cannot be a KG id, so
+            % the instance is created with a newly generated UUID
+            instance = testCase.TestInstances(1);
+            instance.id = "_:john-doe";
+
+            kgsave(instance, 'Client', testCase.MockClient, 'Verbose', false);
+
+            call = testCase.MockClient.getLastCallFor('createNewInstanceWithId');
+            testCase.verifyWarningFree(@() omkg.validator.mustBeValidUUID(string(call.args{1})), ...
+                'Expected a generated UUID as the KG instance id');
+        end
+
+        function testCreateRejectsUnsupportedIdentifier(testCase)
+            % An identifier that is neither a KG nor a blank-node id is
+            % reported rather than silently replaced by a fresh UUID
+            instance = testCase.TestInstances(1);
+            instance.id = "https://example.org/people/john-doe";
+            store = testCase.createStore();
+
+            testCase.verifyError(@() store.save(instance), ...
+                'OMKG:KGMetadataStore:UnsupportedIdentifier');
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 0, ...
+                'Expected no instance to be created');
+        end
+
         function testSaveMode_DefaultIsUpdate(testCase)
             % An existing instance is patched when no SaveMode is given
             instance = testCase.withKgIdentifier(testCase.TestInstances(1), "person-1");
@@ -188,11 +228,7 @@ classdef KgsaveTest < matlab.unittest.TestCase
             % SaveMode passed to kgsave takes precedence over the mode a
             % caller-supplied store was created with
             instance = testCase.withKgIdentifier(testCase.TestInstances(1), "person-1");
-            store = omkg.internal.KGMetadataStore( ...
-                'InstanceClient', testCase.MockClient, ...
-                'DefaultServer', testCase.TestServer, ...
-                'DefaultSpace', testCase.TestSpace, ...
-                'Verbose', false);
+            store = testCase.createStore();
             testCase.assumeEqual(store.SaveMode, omkg.enum.SaveMode.Update);
 
             kgsave(instance, ...
@@ -361,8 +397,14 @@ classdef KgsaveTest < matlab.unittest.TestCase
 
         function testLargeInstanceArray(testCase)
             % Test performance with larger number of instances
+            % Distinct instances: repeating one handle would save it once
+            % and then update it, since a save writes the KG id back
             largeInstanceCount = 10;
-            instances = repmat(testCase.TestInstances(1), 1, largeInstanceCount);
+            instances = openminds.core.actors.Person.empty(1, 0);
+            for i = 1:largeInstanceCount
+                instances(i) = openminds.core.actors.Person( ...
+                    'givenName', "Person", 'familyName', string(i));
+            end
 
             ids = kgsave(instances, 'Client', testCase.MockClient, 'Verbose', false);
 
@@ -403,6 +445,17 @@ classdef KgsaveTest < matlab.unittest.TestCase
     end
 
     methods (Access = private)
+
+        function store = createStore(testCase)
+            % A store on the mock client, configured the way kgsave
+            % configures the one it builds itself. Used by the tests that
+            % read the store's own error, which kgsave wraps.
+            store = omkg.internal.KGMetadataStore( ...
+                'InstanceClient', testCase.MockClient, ...
+                'DefaultServer', testCase.TestServer, ...
+                'DefaultSpace', testCase.TestSpace, ...
+                'Verbose', false);
+        end
 
         function instances = createTestInstances(~)
             % Create test openMINDS instances for testing
