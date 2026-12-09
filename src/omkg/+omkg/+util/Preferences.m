@@ -39,7 +39,7 @@ classdef Preferences < matlab.mixin.CustomDisplay & handle
     properties (SetObservable)
         DefaultServer (1,1) ebrains.kg.enum.KGServer = "preprod"
         DefaultSpace (1,1) string = "myspace"
-        KgOpenMINDSVersion (1,1) double = 4
+        KgOpenMINDSVersion (1,1) double {mustBeInteger, mustBePositive} = 4
         ControlledInstanceIdentity (1,1) string ...
             {mustBeMember(ControlledInstanceIdentity, ["openminds", "kg"])} = "openminds"
         ControlledInstanceCacheFolder (1,1) string = ""

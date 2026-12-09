@@ -107,6 +107,16 @@ classdef PreferencesTest < matlab.unittest.TestCase
                 'Set and retrieved KgOpenMINDSVersion values should match');
         end
 
+        function testKgOpenMINDSVersionRejectsNonInteger(testCase)
+            % The pinned version is a major version number, formatted
+            % into "vN.0" with %d. A non-integer takes the %e fallback and
+            % yields a version string no openMINDS release carries.
+
+            testCase.verifyError(@() omkg.setpref("KgOpenMINDSVersion", 4.5), ...
+                'MATLAB:validators:mustBeInteger', ...
+                'KgOpenMINDSVersion should reject a non-integer version');
+        end
+
         function testControlledInstanceIdentityDefaultsToOpenMinds(testCase)
             % Controlled instances carry their openMINDS IRI by default:
             % that is the portable identity, and what the toolbox has
