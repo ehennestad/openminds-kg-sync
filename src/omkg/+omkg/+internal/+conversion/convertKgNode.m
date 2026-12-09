@@ -83,6 +83,10 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
     propertyValues = cell(size(propertyNames));
     toKeep = true(size(propertyNames));
 
+    % Read once for the properties of this node. An embedded node reads it
+    % again in its own recursive call below.
+    convertChar = omkg.getpref("ConvertChar");
+
     for i = 1:numel(propertyNames)
         currentPropertyName = propertyNames{i};
         currentPropertyValue = processedKgNode.(currentPropertyName);
@@ -119,11 +123,9 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
                     currentPropertyValue, "Ancestors", [options.Ancestors, enclosingNode]);
             end
         elseif ischar(currentPropertyValue)
-            % Todo: Consider if this should be added to user preferences class.
-            convertChar = getpref('omkg', 'ConvertChar', false);
             if convertChar
-                % If string, text numbers are correctly converted to numerics,
-                % if char they are converted to numeric arrays...
+                % A numeric property reads a string such as "12" as the
+                % number it spells, but a char as its code points.
                 currentPropertyValue = string(currentPropertyValue);
             end
         else

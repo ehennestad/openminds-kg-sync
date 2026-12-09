@@ -347,36 +347,80 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
     end
 
     %% Property Type Conversion Tests
+    properties (TestParameter)
+        ConvertChar = struct("enabled", true, "disabled", false)
+    end
+
     methods (Test)
         function testConvertCharProperty(testCase)
-            % Test conversion of char properties
-            kgNode = struct(...
-                'x_id', 'https://kg.ebrains.eu/api/instances/test-123', ...
-                'x_type', 'https://openminds.ebrains.eu/core/Person', ...
-                'https___schema_org_givenName', char('John'));
+            % Without ConvertChar a char value is assigned as it arrived,
+            % and a (1,1) double property reads a char array as its code
+            % points
+            testCase.applyFixture(omkg.test.fixtures.PreferencesFixture());
+            omkg.setpref("ConvertChar", false);
 
-            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+            omNode = omkg.internal.conversion.convertKgNode(...
+                testCase.createTextValuedQuantityKgNode('7'));
 
-            testCase.verifyTrue(isa(omNode, 'openminds.Node'), ...
-                'Should handle char properties');
+            testCase.verifyEqual(omNode.value, double('7'), ...
+                'Expected the char value to be assigned unconverted');
         end
 
         function testConvertCharWithConversionPreference(testCase)
-            % Test char to string conversion when preference is set
-            originalPref = getpref('omkg', 'ConvertChar', false);
-            setpref('omkg', 'ConvertChar', true);
+            % With ConvertChar set, a char value becomes a string before it
+            % is assigned, and a double property reads the number the text
+            % spells
+            testCase.applyFixture(omkg.test.fixtures.PreferencesFixture());
+            omkg.setpref("ConvertChar", true);
 
-            cleanupObj = onCleanup(@() setpref('omkg', 'ConvertChar', originalPref));
+            omNode = omkg.internal.conversion.convertKgNode(...
+                testCase.createTextValuedQuantityKgNode('7'));
+
+            testCase.verifyEqual(omNode.value, 7, ...
+                'Expected the char value to be converted to string first');
+        end
+
+        function testConvertMultiCharWithConversionPreference(testCase)
+            % With ConvertChar set, text of several characters becomes the
+            % number it spells
+            testCase.applyFixture(omkg.test.fixtures.PreferencesFixture());
+            omkg.setpref("ConvertChar", true);
+
+            omNode = omkg.internal.conversion.convertKgNode(...
+                testCase.createTextValuedQuantityKgNode('12'));
+
+            testCase.verifyEqual(omNode.value, 12, ...
+                'Expected the char value to be converted to string first');
+        end
+
+        function testConvertMultiCharWithoutConversionPreference(testCase)
+            % Without ConvertChar, text of several characters is a row of
+            % code points, which does not fit the (1,1) double property,
+            % so the node fails to convert
+            testCase.applyFixture(omkg.test.fixtures.PreferencesFixture());
+            omkg.setpref("ConvertChar", false);
+
+            kgNode = testCase.createTextValuedQuantityKgNode('12');
+
+            testCase.verifyError(...
+                @() omkg.internal.conversion.convertKgNode(kgNode), ...
+                'OMKG:ConvertKGNode:ConversionFailed')
+        end
+
+        function testConvertCharIntoStringProperty(testCase, ConvertChar)
+            % A string property gets the same text whether or not the char
+            % value is converted to string first
+            testCase.applyFixture(omkg.test.fixtures.PreferencesFixture());
+            omkg.setpref("ConvertChar", ConvertChar);
 
             kgNode = struct(...
-                'x_id', 'https://kg.ebrains.eu/api/instances/test-123', ...
+                'x_id', 'https://kg.ebrains.eu/api/instances/person-1', ...
                 'x_type', 'https://openminds.ebrains.eu/core/Person', ...
-                'https___schema_org_givenName', char('John'));
+                'https___openminds_ebrains_eu_vocab_givenName', 'John');
 
             omNode = omkg.internal.conversion.convertKgNode(kgNode);
 
-            testCase.verifyTrue(isa(omNode, 'openminds.Node'), ...
-                'Should convert char to string when preference is set');
+            testCase.verifyEqual(omNode.givenName, "John")
         end
 
         function testConvertNumericProperty(testCase)
@@ -488,6 +532,16 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
                 'x_type', 'https://openminds.ebrains.eu/core/NumericalProperty', ...
                 'https___openminds_ebrains_eu_vocab_name', name, ...
                 'https___openminds_ebrains_eu_vocab_value', value);
+        end
+
+        function kgNode = createTextValuedQuantityKgNode(text)
+            % A quantitative value whose value arrives as the given char
+            % text, the case the ConvertChar preference decides. Its value
+            % property is a (1,1) double.
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/quantity-1', ...
+                'x_type', 'https://openminds.ebrains.eu/core/QuantitativeValue', ...
+                'https___openminds_ebrains_eu_vocab_value', text);
         end
 
         function kgNode = createQuantitativeValueKgNode(value, uncertainty)
