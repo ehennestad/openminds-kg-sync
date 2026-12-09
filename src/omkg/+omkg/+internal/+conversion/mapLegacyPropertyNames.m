@@ -21,12 +21,13 @@ function [kgNode, renamedFrom] = mapLegacyPropertyNames(kgNode, typeName)
 %
 % The Knowledge Graph stores some properties under names from before
 % openMINDS v4. The table in resources/defaults/legacy_property_names.json
-% says, per type, which current property holds the same value. A node that
-% carries a value under both names keeps the current one and drops the
-% legacy copy, since the two were observed to hold the same value. A
-% current name present but empty, which is how the Knowledge Graph writes
-% an unset property, counts as holding no value, so the legacy copy is the
-% one that survives.
+% says, per type, which current property a legacy value belongs to. The
+% legacy value is moved to the current name when the node lacks the
+% current name or holds an empty value under it; an empty value is how the
+% Knowledge Graph writes an unset property. When the current name holds a
+% value, that value is kept and the legacy copy is dropped. Nodes of
+% FileRepository, LivePaperSection and HardwareSystem were observed to
+% hold the same value under both names.
 
     arguments
         kgNode (1,1) struct

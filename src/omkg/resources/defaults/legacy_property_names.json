@@ -1,5 +1,5 @@
 {
-  "_comment": "Properties the Knowledge Graph stores under a name from before openMINDS v4, keyed by openMINDS class short name, mapped to the v4 name that holds the same value. Each entry is backed by a raw kg-ppd payload and the v4.0 schema. Applied only when the current name is absent from the node.",
+  "_comment": "Properties the Knowledge Graph stores under a name from before openMINDS v4, keyed by openMINDS class short name, each mapping the legacy name to the v4.0 property its value belongs to. Each entry is backed by an observed Knowledge Graph payload and the v4.0 schema. The legacy value is moved to the current name when the node lacks the current name or holds an empty value under it. When the current name holds a value, that value is kept and the legacy copy is dropped.",
   "Contribution": {"contributionType": "type"},
   "DeviceType": {"prefferedOntologyIdentifier": "preferredOntologyIdentifier"},
   "FileRepository": {"repositoryType": "type"},
