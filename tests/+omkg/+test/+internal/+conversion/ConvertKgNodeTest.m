@@ -182,20 +182,56 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
         end
 
         function testCurrentNameWinsWhenBothArePresent(testCase)
-            % A FileRepository on the Knowledge Graph carries the same link
-            % under "repositoryType" and "type". The current name is kept
-            % and the legacy copy is dropped without a warning.
-            typeIRI = 'https://openminds.om-i.org/instances/fileRepositoryType/swift';
+            % A FileRepository carrying a value under both "repositoryType"
+            % and "type" keeps the value under "type" and drops the legacy
+            % copy without a warning. The two links name different library
+            % instances, so the test can tell which one was kept.
+            currentKgIri = 'https://kg.ebrains.eu/api/instances/00000000-0000-4000-8000-000000000011';
+            legacyKgIri = 'https://kg.ebrains.eu/api/instances/00000000-0000-4000-8000-000000000012';
+            cache = testCase.useOpenMindsIdentityWithTemporaryCache();
+            cache.record(string(currentKgIri), ...
+                "https://openminds.om-i.org/instances/fileRepositoryType/swift");
+            cache.record(string(legacyKgIri), ...
+                "https://openminds.om-i.org/instances/fileRepositoryType/s3");
             kgNode = struct(...
                 'x_id', 'https://kg.ebrains.eu/api/instances/repository-1', ...
                 'x_type', {{'https://openminds.om-i.org/types/FileRepository'}}, ...
                 'https___openminds_om_i_org_props_IRI', 'https://data-proxy.ebrains.eu/api/v1/buckets/d-1', ...
-                'https___openminds_om_i_org_props_repositoryType', struct('x_id', typeIRI), ...
-                'https___openminds_om_i_org_props_type', struct('x_id', typeIRI));
+                'https___openminds_om_i_org_props_repositoryType', struct('x_id', legacyKgIri), ...
+                'https___openminds_om_i_org_props_type', struct('x_id', currentKgIri));
 
             omNode = testCase.verifyWarningFree(@() omkg.internal.conversion.convertKgNode(kgNode));
 
-            testCase.verifyNotEmpty(omNode.type);
+            testCase.verifyClass(omNode.type, 'openminds.controlledterms.FileRepositoryType')
+            testCase.verifyTrue(endsWith(string(omNode.type.id), "/fileRepositoryType/swift"), ...
+                'The value under the current name should be kept, not the legacy copy')
+        end
+
+        function testLegacyDateIsReadIntoDateProperty(testCase)
+            % A ScholarlyArticle on the Knowledge Graph carries its
+            % publication date only under "datePublished". The text is
+            % renamed to "publicationDate" and read as a date.
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/article-1', ...
+                'x_type', {{'https://openminds.om-i.org/types/ScholarlyArticle'}}, ...
+                'https___openminds_om_i_org_props_datePublished', '2021-03-04');
+
+            omNode = testCase.verifyWarningFree(@() omkg.internal.conversion.convertKgNode(kgNode));
+
+            testCase.verifyEqual(omNode.publicationDate, datetime(2021, 3, 4));
+        end
+
+        function testLegacyTextIsReadIntoStringProperty(testCase)
+            % A LivePaperSection on the Knowledge Graph carries its type
+            % only under "sectionType".
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/live-paper-section-1', ...
+                'x_type', {{'https://openminds.om-i.org/types/LivePaperSection'}}, ...
+                'https___openminds_om_i_org_props_sectionType', 'section_custom');
+
+            omNode = testCase.verifyWarningFree(@() omkg.internal.conversion.convertKgNode(kgNode));
+
+            testCase.verifyEqual(omNode.type, "section_custom");
         end
 
         function testUnmappedLegacyNameIsStillReported(testCase)
