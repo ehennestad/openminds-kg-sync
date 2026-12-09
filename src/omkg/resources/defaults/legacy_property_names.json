@@ -7,7 +7,5 @@
   "LivePaperSection": {"sectionType": "type"},
   "LivePaperVersion": {"lastModified": "modificationDate"},
   "ModelValidation": {"startedAtTime": "startTime"},
-  "ParcellationTerminologyVersion": {"hasEntityVersion": "hasEntity"},
-  "ProtocolExecution": {"preparationType": "preparationDesign"},
   "ScholarlyArticle": {"datePublished": "publicationDate"}
 }
