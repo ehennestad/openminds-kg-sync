@@ -136,14 +136,7 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
 
                 else % Create new instance
 
-                    % Assume a blank node identifier with a valid uuid
-                    % portion. Using existing uuid to ensure idempotency if
-                    % possible.
-                    try
-                        uuid = obj.getUuidFromInstance(instance);
-                    catch
-                        uuid = matlab.lang.internal.uuid();
-                    end
+                    uuid = obj.getUuidFromInstance(instance);
 
                     % Determine space to save to
                     if obj.DefaultSpace == "auto"
@@ -193,12 +186,46 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
         end
 
         function uuid = getUuidFromInstance(obj, instance)
-            if obj.isBlankNodeIdentifier(instance.id)
-                uuid = extractAfter('_:', instance.id);
-            else
-                error('Unsupported instance identifier.')
+        % getUuidFromInstance - The UUID to create a KG instance under
+        %
+        %   A blank node labelled with a UUID, which is what openMINDS
+        %   generates, is created under that UUID. The label travels with
+        %   the instance through a serialized document, so the same local
+        %   instance always reaches the same KG instance.
+        %
+        %   Any other blank-node label, such as "_:john", names the node
+        %   only within the document it came from and cannot be a KG id,
+        %   so a UUID is generated for it. The generated UUID reaches the
+        %   instance that was saved, through the id the create returns,
+        %   but not the document it was built from: rebuilding the
+        %   instance from that document and saving it creates a second KG
+        %   instance.
+
+            identifier = string(instance.id);
+
+            if ~isscalar(identifier) || ismissing(identifier) || identifier == ""
+                error('OMKG:KGMetadataStore:UnsupportedIdentifier', ...
+                    ['Cannot create a KG instance from "%s" of type "%s": ', ...
+                    'it carries no identifier. Give it a blank node ', ...
+                    'identifier ("_:<label>"), or its KG identifier if the ', ...
+                    'Knowledge Graph already holds it.'], ...
+                    string(instance), class(instance))
             end
-            omkg.validator.mustBeValidUUID(uuid)
+
+            if ~obj.isBlankNodeIdentifier(identifier)
+                error('OMKG:KGMetadataStore:UnsupportedIdentifier', ...
+                    ['Cannot create a KG instance from "%s" of type "%s": ', ...
+                    'its identifier "%s" is neither a KG identifier nor a ', ...
+                    'blank node identifier ("_:<label>").'], ...
+                    string(instance), class(instance), identifier)
+            end
+
+            label = extractAfter(identifier, "_:");
+            if omkg.util.isValidUUID(label)
+                uuid = label;
+            else
+                uuid = string(matlab.lang.internal.uuid());
+            end
         end
 
         function space = resolveSpace(obj, instance)

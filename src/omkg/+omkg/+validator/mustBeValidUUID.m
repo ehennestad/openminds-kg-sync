@@ -1,12 +1,11 @@
 function mustBeValidUUID(identifier)
-    % UUID regex: 8-4-4-4-12 hex digits (RFC 4122 format)
-    uuidPattern = "^[0-9a-fA-F]{8}-" + ...
-                  "[0-9a-fA-F]{4}-" + ...
-                  "[0-9a-fA-F]{4}-" + ...
-                  "[0-9a-fA-F]{4}-" + ...
-                  "[0-9a-fA-F]{12}$";
+% mustBeValidUUID - Validate identifier as a UUID.
+%
+% Throws an error if the identifier is not a UUID in the RFC 4122 format.
+%
+% See also omkg.util.isValidUUID
 
-    if ~matches(identifier, regexpPattern(uuidPattern))
+    if ~omkg.util.isValidUUID(identifier)
         error("OMKG:validator:InvalidUUID", ...
               "Identifier must be a valid UUID. Got: %s", identifier);
     end

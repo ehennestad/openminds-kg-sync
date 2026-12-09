@@ -19,6 +19,14 @@ classdef KgsaveTest < matlab.unittest.TestCase
 
         % Test with different KG servers
         kgServers = {ebrains.kg.enum.KGServer.PROD, ebrains.kg.enum.KGServer.PREPROD}
+
+        % Identifiers that name nothing, in the two forms an instance can
+        % end up carrying
+        emptyIdentifiers = {"", []}
+
+        % Blank-node UUIDs in both cases of hexadecimal digit
+        blankNodeUuids = {"9b2f1c2e-7d4a-4f0b-8c6d-3a5e1f2b4c7d", ...
+                          "9B2F1C2E-7D4A-4F0B-8C6D-3A5E1F2B4C7D"}
     end
 
     properties
@@ -118,6 +126,86 @@ classdef KgsaveTest < matlab.unittest.TestCase
                 'Expected createNewInstance called once per instance');
         end
 
+        function testCreateReusesBlankNodeUuid(testCase, blankNodeUuids)
+            % The local blank-node UUID is sent as the KG instance id, and
+            % the instance created under it is what kgsave returns
+            instance = testCase.TestInstances(1);
+            instance.id = "_:" + blankNodeUuids;
+            testCase.useEchoedCreateResponse();
+
+            ids = kgsave(instance, 'Client', testCase.MockClient, 'Verbose', false);
+
+            call = testCase.MockClient.getLastCallFor('createNewInstanceWithId');
+            testCase.verifyEqual(string(call.args{1}), blankNodeUuids, ...
+                'Expected the blank-node UUID to be used as the KG instance id');
+            testCase.verifyEqual(ids, testCase.kgIdentifier(blankNodeUuids), ...
+                'Expected the id of the created instance to be returned');
+        end
+
+        function testSecondSaveUpdatesTheCreatedInstance(testCase)
+            % The create writes the KG id of the new instance back onto the
+            % local instance, so saving it again updates that instance
+            % instead of creating a second one
+            uuid = "9b2f1c2e-7d4a-4f0b-8c6d-3a5e1f2b4c7d";
+            instance = testCase.TestInstances(1);
+            instance.id = "_:" + uuid;
+            testCase.useEchoedCreateResponse();
+
+            firstId = kgsave(instance, 'Client', testCase.MockClient, 'Verbose', false);
+            secondId = kgsave(instance, 'Client', testCase.MockClient, 'Verbose', false);
+
+            testCase.verifyEqual(firstId, testCase.kgIdentifier(uuid), ...
+                'Expected the id of the created instance to be returned');
+            testCase.verifyEqual(secondId, firstId, ...
+                'Expected the second save to return the same id');
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 1, ...
+                'Expected only the first save to create an instance');
+            testCase.verifyEqual(testCase.MockClient.getCallCount('updateInstance'), 1, ...
+                'Expected the second save to update the created instance');
+            updateCall = testCase.MockClient.getLastCallFor('updateInstance');
+            testCase.verifyEqual(string(updateCall.args{1}), uuid, ...
+                'Expected the update to target the created instance');
+        end
+
+        function testCreateGeneratesUuidForNonUuidBlankNode(testCase)
+            % A blank-node label that is not a UUID cannot be a KG id, so
+            % the instance is created with a newly generated UUID
+            instance = testCase.TestInstances(1);
+            instance.id = "_:john-doe";
+
+            kgsave(instance, 'Client', testCase.MockClient, 'Verbose', false);
+
+            call = testCase.MockClient.getLastCallFor('createNewInstanceWithId');
+            testCase.verifyTrue(omkg.util.isValidUUID(string(call.args{1})), ...
+                'Expected a generated UUID as the KG instance id');
+        end
+
+        function testCreateRejectsUnsupportedIdentifier(testCase)
+            % An identifier that is neither a KG nor a blank-node id is
+            % reported rather than silently replaced by a fresh UUID
+            instance = testCase.TestInstances(1);
+            instance.id = "https://example.org/people/john-doe";
+            store = testCase.createStore();
+
+            testCase.verifyError(@() store.save(instance), ...
+                'OMKG:KGMetadataStore:UnsupportedIdentifier');
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 0, ...
+                'Expected no instance to be created');
+        end
+
+        function testCreateRejectsEmptyIdentifier(testCase, emptyIdentifiers)
+            % An instance that carries no identifier cannot be created:
+            % there is no label to take its KG UUID from
+            instance = testCase.TestInstances(1);
+            instance.id = emptyIdentifiers;
+            store = testCase.createStore();
+
+            testCase.verifyError(@() store.save(instance), ...
+                'OMKG:KGMetadataStore:UnsupportedIdentifier');
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 0, ...
+                'Expected no instance to be created');
+        end
+
         function testSaveMode_DefaultIsUpdate(testCase)
             % An existing instance is patched when no SaveMode is given
             instance = testCase.withKgIdentifier(testCase.TestInstances(1), "person-1");
@@ -188,11 +276,7 @@ classdef KgsaveTest < matlab.unittest.TestCase
             % SaveMode passed to kgsave takes precedence over the mode a
             % caller-supplied store was created with
             instance = testCase.withKgIdentifier(testCase.TestInstances(1), "person-1");
-            store = omkg.internal.KGMetadataStore( ...
-                'InstanceClient', testCase.MockClient, ...
-                'DefaultServer', testCase.TestServer, ...
-                'DefaultSpace', testCase.TestSpace, ...
-                'Verbose', false);
+            store = testCase.createStore();
             testCase.assumeEqual(store.SaveMode, omkg.enum.SaveMode.Update);
 
             kgsave(instance, ...
@@ -360,7 +444,9 @@ classdef KgsaveTest < matlab.unittest.TestCase
         end
 
         function testLargeInstanceArray(testCase)
-            % Test performance with larger number of instances
+            % The same handle repeated: the first save creates the instance
+            % and writes its KG id back onto the handle, so every later
+            % save of the array updates that one instance
             largeInstanceCount = 10;
             instances = repmat(testCase.TestInstances(1), 1, largeInstanceCount);
 
@@ -368,8 +454,12 @@ classdef KgsaveTest < matlab.unittest.TestCase
 
             testCase.verifySize(ids, [1, largeInstanceCount], ...
                 'Expected ID for each instance in large array');
-            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), largeInstanceCount, ...
-                'Expected API call for each instance');
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 1, ...
+                'Expected the first save to create the instance');
+            testCase.verifyEqual(testCase.MockClient.getCallCount('updateInstance'), largeInstanceCount - 1, ...
+                'Expected every later save to update it');
+            testCase.verifyEqual(unique(ids), ids(1), ...
+                'Expected every save to return the same id');
         end
         function testLinkedTermSuggestion_IsCreatedBeforeParent(testCase)
             % A TermSuggestion is a controlled-term type without a library
@@ -403,6 +493,17 @@ classdef KgsaveTest < matlab.unittest.TestCase
     end
 
     methods (Access = private)
+
+        function store = createStore(testCase)
+            % A store on the mock client, configured the way kgsave
+            % configures the one it builds itself. Used by the tests that
+            % read the store's own error, which kgsave wraps.
+            store = omkg.internal.KGMetadataStore( ...
+                'InstanceClient', testCase.MockClient, ...
+                'DefaultServer', testCase.TestServer, ...
+                'DefaultSpace', testCase.TestSpace, ...
+                'Verbose', false);
+        end
 
         function instances = createTestInstances(~)
             % Create test openMINDS instances for testing
@@ -440,30 +541,51 @@ classdef KgsaveTest < matlab.unittest.TestCase
 
         function setupMockResponses(testCase)
             % Set up default mock responses for successful operations
+            %
+            %   The @id of a KG instance is its full instance IRI, and
+            %   openminds.Node.save writes the @id of the response back
+            %   onto the instance, so a response carrying anything else
+            %   leaves the instance with an identifier the store rejects.
 
             % Create response for createNewInstance
             createResponse = struct();
             createResponse.data = struct();
-            createResponse.data.x_id = "550e8400-e29b-41d4-a716-446655440000";
+            createResponse.data.x_id = testCase.kgIdentifier( ...
+                "550e8400-e29b-41d4-a716-446655440000");
             testCase.MockClient.setCreateResponse(createResponse);
 
             % Create response for updateInstance
             updateResponse = struct();
             updateResponse.data = struct();
-            updateResponse.data.x_id = "550e8400-e29b-41d4-a716-446655440001";
+            updateResponse.data.x_id = testCase.kgIdentifier( ...
+                "550e8400-e29b-41d4-a716-446655440001");
             testCase.MockClient.setUpdateResponse(updateResponse);
 
             % Create response for replaceInstance
             replaceResponse = struct();
             replaceResponse.data = struct();
-            replaceResponse.data.x_id = "550e8400-e29b-41d4-a716-446655440002";
+            replaceResponse.data.x_id = testCase.kgIdentifier( ...
+                "550e8400-e29b-41d4-a716-446655440002");
             testCase.MockClient.setReplaceResponse(replaceResponse);
         end
 
-        function instance = withKgIdentifier(~, instance, uuid)
+        function useEchoedCreateResponse(testCase)
+            % Let the mock answer a create with the instance it was asked
+            % to create, the way the KG does, in place of the fixed
+            % response the fixture sets
+            testCase.MockClient.setCreateResponse([]);
+        end
+
+        function instance = withKgIdentifier(testCase, instance, uuid)
             % Give an instance a KG identifier so that saving it takes the
             % update/replace path instead of creating a new instance
-            instance.id = omkg.constants.KgInstanceIRIPrefix + "/" + uuid;
+            instance.id = testCase.kgIdentifier(uuid);
+        end
+
+        function identifier = kgIdentifier(~, uuid)
+            % The full KG instance IRI of the instance with this UUID,
+            % which is the @id the KG reports for it
+            identifier = omkg.constants.KgInstanceIRIPrefix + "/" + uuid;
         end
 
         function wasMethodCalled = methodWasCalled(testCase, methodName)
