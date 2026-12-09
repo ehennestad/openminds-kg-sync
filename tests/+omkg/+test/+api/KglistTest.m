@@ -106,6 +106,115 @@ classdef KglistTest < matlab.unittest.TestCase
                 'Both failures belong in one warning for the page');
         end
 
+        function testConversionWarningNamesInstanceAndInnermostCause(testCase)
+            % The warning names the instance that was left out and the
+            % innermost cause of its failure, which says what was wrong
+            % with the data, rather than the outer message, which only
+            % says which instance failed.
+            type = openminds.enum.Types.DatasetVersion;
+            good = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/dataset-version-good', ...
+                'x_type', 'https://openminds.om-i.org/types/DatasetVersion', ...
+                'https___openminds_om_i_org_props_shortName', 'good');
+            bad = omkg.test.api.KglistTest.createUnconvertableKgNode('bad-1');
+            [outerLine, innermostLine] = testCase.conversionFailureMessages(bad);
+            testCase.assertNotEqual(innermostLine, outerLine, ...
+                'The test needs a failure whose innermost cause differs from its outer message');
+
+            mockClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
+            mockClient.setPagedListResponse({good, bad}, 'PageSizeCap', 2);
+            message = testCase.captureConversionWarning(...
+                @() kglist(type, 'size', uint64(2), 'Client', mockClient));
+
+            testCase.verifySubstring(message, ...
+                "1 of the 2 instances the Knowledge Graph returned could not be converted", ...
+                'The warning counts the failures against every instance listed on the page');
+            testCase.verifySubstring(message, "  " + string(bad.x_id) + ": " + innermostLine, ...
+                'The warning names the failed instance with the innermost cause');
+            testCase.verifyThat(message, ~matlab.unittest.constraints.ContainsSubstring(outerLine), ...
+                'The outer message only repeats which instance failed');
+            testCase.verifyThat(message, ~matlab.unittest.constraints.ContainsSubstring(string(good.x_id)), ...
+                'An instance that converted is not named');
+        end
+
+        function testConversionWarningNamesAtMostTenInstances(testCase)
+            % A page with more than ten failures names the first ten and
+            % counts the rest, so one large page cannot flood the output.
+            type = openminds.enum.Types.DatasetVersion;
+            numFailures = 12;
+            maxNamed = 10;
+            shortIds = "bad-" + (1:numFailures);
+            kgNodes = arrayfun(@(shortId) omkg.test.api.KglistTest.createUnconvertableKgNode(char(shortId)), ...
+                shortIds, 'UniformOutput', false);
+            mockClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
+            mockClient.setPagedListResponse(kgNodes);
+
+            message = testCase.captureConversionWarning(...
+                @() kglist(type, 'size', uint64(numFailures), 'Client', mockClient));
+
+            testCase.verifySubstring(message, ...
+                "12 of the 12 instances the Knowledge Graph returned could not be converted");
+            % The identifier is followed by ": ", so "bad-1" does not
+            % also match "bad-10", "bad-11" or "bad-12"
+            for i = 1:maxNamed
+                testCase.verifySubstring(message, ...
+                    "  https://kg.ebrains.eu/api/instances/" + shortIds(i) + ": ", ...
+                    sprintf('Failure %d of %d should be named', i, maxNamed));
+            end
+            for i = (maxNamed + 1):numFailures
+                testCase.verifyThat(message, ~matlab.unittest.constraints.ContainsSubstring(...
+                    "https://kg.ebrains.eu/api/instances/" + shortIds(i) + ": "), ...
+                    sprintf('Failure %d is past the cap and should not be named', i));
+            end
+            testCase.verifyTrue(endsWith(message, newline + "  ...and 2 more"), ...
+                'The failures past the cap are counted on the last line');
+        end
+
+        function testFailedConversionsInStructArrayPage(testCase)
+            % jsondecode returns a page whose instances all have the same
+            % fields as an N-by-1 struct array rather than a cell array.
+            % Each element is converted, and reported, on its own.
+            type = openminds.enum.Types.DatasetVersion;
+            bad1 = omkg.test.api.KglistTest.createUnconvertableKgNode('bad-1');
+            bad2 = omkg.test.api.KglistTest.createUnconvertableKgNode('bad-2');
+            mockClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
+            mockClient.setListResponse([bad1; bad2]);
+
+            [message, outputs] = testCase.captureConversionWarning(...
+                @() kglist(type, 'Client', mockClient), 3);
+            [instances, ~, numListed] = outputs{:};
+
+            testCase.verifyClass(instances, type.ClassName, ...
+                'An all-failed page must still be an array of the listed type');
+            testCase.verifyEmpty(instances);
+            testCase.verifyEqual(numListed, 2, 'Both elements of the struct array were listed');
+            testCase.verifySubstring(message, "  " + string(bad1.x_id) + ": ");
+            testCase.verifySubstring(message, "  " + string(bad2.x_id) + ": ");
+        end
+
+        function testPagerPastTheEndListsNothingMore(testCase)
+            % Past the end of the listing the pager returns an empty array
+            % of the listed type and a listed count of zero, and the pager
+            % it returns can be called again with the same result.
+            type = openminds.enum.Types.Person;
+            pagedClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
+            pagedClient.setPagedListResponse(omkg.test.api.KglistTest.createSampleKgData(2));
+
+            [~, pager, numListed] = kglist(type, 'size', uint64(2), 'Client', pagedClient);
+            testCase.assertEqual(numListed, 2);
+
+            numCallsPastTheEnd = 3;
+            for i = 1:numCallsPastTheEnd
+                [instances, pager, numListed] = pager();
+                testCase.verifyClass(instances, type.ClassName, ...
+                    sprintf('Call %d past the end should return an array of the listed type', i));
+                testCase.verifyEmpty(instances, sprintf('Call %d past the end should list nothing', i));
+                testCase.verifyEqual(numListed, 0, sprintf('Call %d past the end should count nothing', i));
+                testCase.assertClass(pager, 'function_handle', ...
+                    sprintf('Call %d past the end should return a pager', i));
+            end
+        end
+
         function testPageThatFullyConvertsIsNotReported(testCase)
             % Nothing is reported when nothing was left out.
             type = openminds.enum.Types.Person;
@@ -224,7 +333,7 @@ classdef KglistTest < matlab.unittest.TestCase
         function testPagingThroughCappedPages(testCase)
             % The offset advances by what each page held, so a server that
             % returns fewer instances than asked for is paged through
-            % completely, and the pager returns empty once exhausted
+            % completely
             type = openminds.enum.Types.Person;
             pagedClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
             pagedClient.setPagedListResponse(...
@@ -241,7 +350,6 @@ classdef KglistTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(numCollected, 5, 'Every instance should be listed exactly once');
             testCase.verifyEqual(numPages, 3, 'Expected pages of 2, 2 and 1 instances');
-            testCase.verifyEmpty(pager(), 'Pager should stay empty once the listing is exhausted');
         end
 
         function testDocumentedPagingLoopListsEveryInstanceOnce(testCase)
@@ -331,6 +439,50 @@ classdef KglistTest < matlab.unittest.TestCase
 
             testCase.verifyNotEmpty(instances, 'Should return instances');
             testCase.verifyClass(pager, 'function_handle', 'Should return pager function');
+        end
+    end
+
+    methods (Access = private)
+
+        function [message, outputs] = captureConversionWarning(testCase, listFcn, numOutputs)
+            % Call listFcn with the conversion warning suppressed and return
+            % the message of that warning and the first numOutputs outputs
+            % of listFcn. lastwarn records a warning whether or not it is
+            % displayed.
+            arguments
+                testCase (1,1) matlab.unittest.TestCase
+                listFcn (1,1) function_handle
+                numOutputs (1,1) double {mustBeInteger, mustBePositive} = 1
+            end
+            warningId = "OMKG:kglist:ConversionFailed";
+            testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture(warningId));
+
+            lastwarn("");
+            outputs = cell(1, numOutputs);
+            [outputs{:}] = listFcn();
+            [message, issuedId] = lastwarn();
+
+            testCase.assertEqual(string(issuedId), warningId, ...
+                'The conversion warning should be the last warning issued');
+            message = string(message);
+        end
+
+        function [outerLine, innermostLine] = conversionFailureMessages(testCase, kgNode)
+            % First line of the message of the error converting kgNode,
+            % and of the innermost cause of that error
+            outerLine = "";
+            innermostLine = "";
+            try
+                omkg.internal.conversion.convertKgNode(kgNode);
+            catch ME
+                outerLine = string(strtok(ME.message, newline));
+                while ~isempty(ME.cause)
+                    ME = ME.cause{1};
+                end
+                innermostLine = string(strtok(ME.message, newline));
+                return
+            end
+            testCase.assertFail('The node was expected to fail conversion');
         end
     end
 
