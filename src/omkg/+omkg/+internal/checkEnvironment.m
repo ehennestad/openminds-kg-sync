@@ -2,10 +2,10 @@ function checkEnvironment()
 % checkEnvironment - Check that the session can run KG sync operations
 %
 %   Errors if the active openMINDS_MATLAB model version is not the one the
-%   Knowledge Graph is pinned to (the KgOpenMINDSVersion preference). The
-%   version is never switched here: it is a global setting of the host
-%   session, and MATLAB does not reload class definitions while instances
-%   of them exist, so the switch is the user's to make after clearing any
+%   Knowledge Graph is pinned to (the KgOpenMINDSVersion preference). It
+%   does not change the version: the version is a global setting of the
+%   host session, and MATLAB does not reload class definitions while
+%   instances of them exist, so the user switches it after clearing any
 %   openMINDS instances.
 
     % The KG does not expose which openMINDS schema version it serves (and

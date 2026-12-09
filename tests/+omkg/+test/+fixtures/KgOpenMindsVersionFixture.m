@@ -1,10 +1,10 @@
 classdef KgOpenMindsVersionFixture < matlab.unittest.fixtures.Fixture
 % KgOpenMindsVersionFixture - Activate the openMINDS version the KG is pinned to
 %
-%   omkg.internal.checkEnvironment refuses to run unless the active
+%   omkg.internal.checkEnvironment errors unless the active
 %   openMINDS_MATLAB model version matches the KgOpenMINDSVersion
-%   preference, and never switches it. Tests that reach checkEnvironment
-%   apply this fixture to make that switch explicitly. It also runs
+%   preference. It does not change the version, so tests that reach
+%   checkEnvironment apply this fixture to select it. It also runs
 %   checkEnvironment once so the KG link resolver is registered.
 %
 %   Teardown restores the model version that was active when the fixture
