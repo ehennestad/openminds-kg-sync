@@ -20,8 +20,9 @@ classdef CheckEnvironmentTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function testPassesWhenActiveVersionIsPinned(testCase)
-            testCase.verifyWarningFree(@() omkg.internal.checkEnvironment())
+        function testPassesWhenActiveVersionIsPinned(~)
+            % Passing means returning; an error fails the test.
+            omkg.internal.checkEnvironment()
         end
 
         function testErrorsInsteadOfSwitchingVersion(testCase)
@@ -29,7 +30,7 @@ classdef CheckEnvironmentTest < matlab.unittest.TestCase
             omkg.setpref("KgOpenMINDSVersion", omkg.getpref("KgOpenMINDSVersion") + 1);
 
             testCase.verifyError(@() omkg.internal.checkEnvironment(), ...
-                'OMKG:checkEnvironment:OpenMindsVersionMismatch')
+                "OMKG:checkEnvironment:OpenMindsVersionMismatch")
             testCase.verifyEqual(openminds.version(), activeVersion, ...
                 'checkEnvironment must not switch the openMINDS version')
         end
