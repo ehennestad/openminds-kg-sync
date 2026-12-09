@@ -1,24 +1,35 @@
-function [instances, nextPageFcn] = kglist(type, kgOptions, options)
+function [instances, nextPageFcn, numListed] = kglist(type, kgOptions, options)
 % kglist - List instances for a specified type
 %
 % Syntax:
 %   instances = kglist(type)
 %   [instances, nextPageFcn] = kglist(type, Name, Value)
+%   [instances, nextPageFcn, numListed] = kglist(type, Name, Value)
 %
 % Output Arguments:
-%   instances   - Instances of the listed type
+%   instances   - Instances of the listed type. An instance the Knowledge
+%                 Graph returned but that could not be converted is left
+%                 out, and every such instance is reported in one warning
+%                 (OMKG:kglist:ConversionFailed) with its identifier and
+%                 the reason, so the array may be shorter than the page.
 %   nextPageFcn - Function handle that lists the next page with the same
 %                 options (space, stage, filter, server, client). The
-%                 offset advances by the number of instances this page
-%                 held, so a server that caps the page size is paged
-%                 through completely. Returns an empty array once the
-%                 listing is exhausted.
+%                 offset advances by the number of instances the Knowledge
+%                 Graph returned for this page, so a server that caps the
+%                 page size is paged through completely. Calling it past
+%                 the end of the listing lists nothing more.
+%   numListed   - Number of instances the Knowledge Graph returned for
+%                 this page, counting the ones that failed to convert.
+%                 Zero means the listing is exhausted. This is what a
+%                 paging loop tests: instances being empty does not mean
+%                 the end, since a page whose every instance failed to
+%                 convert is empty too.
 %
 % Example:
-%   [people, nextPage] = kglist("Person", "space", "common", "size", 20);
-%   while ~isempty(people)
+%   [people, nextPage, numListed] = kglist("Person", "space", "common", "size", 20);
+%   while numListed > 0
 %       % ... process people ...
-%       [people, nextPage] = nextPage();
+%       [people, nextPage, numListed] = nextPage();
 %   end
 
     arguments
@@ -55,7 +66,8 @@ function [instances, nextPageFcn] = kglist(type, kgOptions, options)
 
     % Initialize outputs
     instances = feval(sprintf('%s.empty', type.ClassName));
-    nextPageFcn = @() [];
+    nextPageFcn = @() exhaustedPage(type);
+    numListed = 0;
 
     % Get instances from KG API Client
     nvPairs = namedargs2cell(kgOptions);
@@ -69,21 +81,71 @@ function [instances, nextPageFcn] = kglist(type, kgOptions, options)
         data = num2cell(data);
     end
 
-    numInstances = numel(data);
-    instances(numInstances) = feval( type.ClassName );
+    numListed = numel(data);
+    converted = cell(1, numListed);
+    failed = struct('Identifier', cell(1, numListed), 'Reason', cell(1, numListed));
+    numFailed = 0;
 
-    for i = 1:numInstances
+    for i = 1:numListed
         try
-            instances(i) = omkg.internal.conversion.convertKgNode(data{i});
+            converted{i} = omkg.internal.conversion.convertKgNode(data{i});
         catch ME
-            warning('Could not create metadata for instance with id "%s" with following error: %s', data{i}.at_id, ME.message)
+            numFailed = numFailed + 1;
+            failed(numFailed).Identifier = string(data{i}.at_id);
+            failed(numFailed).Reason = deepestCause(ME);
         end
     end
+    failed = failed(1:numFailed);
 
-    pageRequest.from = pageRequest.from + numInstances;
+    % Only the instances that converted are returned. A placeholder for
+    % a failed one would be a node with a blank identifier and no
+    % content, which a collection could not tell from a real node.
+    converted = converted(~cellfun(@isempty, converted));
+    if ~isempty(converted)
+        instances = [converted{:}];
+    end
+    reportFailedConversions(failed, numListed)
+
+    pageRequest.from = pageRequest.from + numListed;
     pageArgs = namedargs2cell(pageRequest);
     clientArgs = namedargs2cell(options);
     nextPageFcn = @() kglist(type, pageArgs{:}, clientArgs{:});
+end
+
+function [instances, nextPageFcn, numListed] = exhaustedPage(type)
+% The page after the last one: nothing more to list, and a pager that can
+% be called again without the caller having to guard it.
+    instances = feval(sprintf('%s.empty', type.ClassName));
+    nextPageFcn = @() exhaustedPage(type);
+    numListed = 0;
+end
+
+function reportFailedConversions(failed, numListed)
+% One warning for the whole page, naming each instance that was left out
+% and why, so a shorter page is never silent. Only the first few are
+% named, so a large page cannot bury the rest of the session's output.
+    maxNamed = 10;
+    if isempty(failed)
+        return
+    end
+    named = failed(1:min(numel(failed), maxNamed));
+    details = arrayfun(@(entry) sprintf('  %s: %s', entry.Identifier, entry.Reason), ...
+        named, 'UniformOutput', false);
+    if numel(failed) > maxNamed
+        details{end+1} = sprintf('  ...and %d more', numel(failed)-maxNamed);
+    end
+    warning('OMKG:kglist:ConversionFailed', ...
+        ['%d of the %d instances the Knowledge Graph returned could not be ', ...
+        'converted and were left out:\n%s'], numel(failed), numListed, strjoin(details, newline))
+end
+
+function reason = deepestCause(ME)
+% The innermost cause names what was wrong with the data; the outer
+% messages only say which instance it was.
+    while ~isempty(ME.cause)
+        ME = ME.cause{1};
+    end
+    reason = string(strtok(ME.message, newline));
 end
 
 function mustBePropertyOfType(propertyName, type)
