@@ -91,7 +91,7 @@ function [instances, nextPageFcn, numListed] = kglist(type, kgOptions, options)
             converted{i} = omkg.internal.conversion.convertKgNode(data{i});
         catch ME
             numFailed = numFailed + 1;
-            failed(numFailed).Identifier = nodeIdentifier(data{i});
+            failed(numFailed).Identifier = string(data{i}.at_id);
             failed(numFailed).Reason = deepestCause(ME);
         end
     end
@@ -146,14 +146,6 @@ function reason = deepestCause(ME)
         ME = ME.cause{1};
     end
     reason = string(strtok(ME.message, newline));
-end
-
-function identifier = nodeIdentifier(node)
-    if isfield(node, 'at_id')
-        identifier = string(node.at_id);
-    else
-        identifier = "<node without an identifier>";
-    end
 end
 
 function mustBePropertyOfType(propertyName, type)
