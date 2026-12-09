@@ -1,32 +1,39 @@
-function [kgNode, mapped] = mapLegacyPropertyNames(kgNode, typeName)
+function [kgNode, renamedFrom] = mapLegacyPropertyNames(kgNode, typeName)
 % mapLegacyPropertyNames - Move properties stored under pre-v4 names to their current names
 %
 % Syntax:
-%   [kgNode, mapped] = omkg.internal.conversion.mapLegacyPropertyNames(kgNode, typeName)
+%   [kgNode, renamedFrom] = omkg.internal.conversion.mapLegacyPropertyNames(kgNode, typeName)
 %
 % Input Arguments:
 %   kgNode   (1,1) struct - A Knowledge Graph node with the namespace IRI
 %                           already removed from its property names.
-%   typeName (1,1) string - Short name of the node's openMINDS type, e.g.
-%                           "Contribution".
+%   typeName (1,1) string - Short name of the node's openMINDS class, e.g.
+%                           "Contribution". The table is keyed by the same
+%                           name.
 %
 % Output Arguments:
-%   kgNode - The node with each legacy property renamed to its current
-%            name, when the current name was absent.
-%   mapped - (1,:) string, the legacy names that were renamed.
+%   kgNode      - The node with each legacy property renamed to its
+%                 current name, when the current name held no value.
+%   renamedFrom - Struct with one field per renamed property, the current
+%                 name, holding the legacy name the value arrived under.
+%                 A caller that reports a property back to the user can
+%                 name the one that was in the payload.
 %
 % The Knowledge Graph stores some properties under names from before
 % openMINDS v4. The table in resources/defaults/legacy_property_names.json
-% says, per type, which current property holds the same value. A node
-% that carries both names keeps the current one and drops the legacy
-% copy, since the two were observed to hold the same value.
+% says, per type, which current property holds the same value. A node that
+% carries a value under both names keeps the current one and drops the
+% legacy copy, since the two were observed to hold the same value. A
+% current name present but empty, which is how the Knowledge Graph writes
+% an unset property, counts as holding no value, so the legacy copy is the
+% one that survives.
 
     arguments
         kgNode (1,1) struct
         typeName (1,1) string
     end
 
-    mapped = strings(1, 0);
+    renamedFrom = struct();
     table = legacyNameTable();
     if ~isfield(table, typeName)
         return
@@ -38,11 +45,13 @@ function [kgNode, mapped] = mapLegacyPropertyNames(kgNode, typeName)
             continue
         end
         currentName = string(aliases.(legacyName));
-        if ~isfield(kgNode, currentName)
+        currentHoldsValue = isfield(kgNode, currentName) ...
+            && ~omkg.internal.isEmptyValue(kgNode.(currentName));
+        if ~currentHoldsValue
             kgNode.(currentName) = kgNode.(legacyName);
+            renamedFrom.(currentName) = legacyName;
         end
         kgNode = rmfield(kgNode, legacyName);
-        mapped(end+1) = legacyName; %#ok<AGROW>
     end
 end
 

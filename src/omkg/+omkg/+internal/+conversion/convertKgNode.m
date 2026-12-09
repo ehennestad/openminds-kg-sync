@@ -82,7 +82,8 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
     % Some properties arrive under a name from before openMINDS v4, and
     % for a few of them that is the only copy of a required value.
     typeShortName = string(regexp(class(omDummyNode), '[^.]+$', 'match', 'once'));
-    processedKgNode = omkg.internal.conversion.mapLegacyPropertyNames(processedKgNode, typeShortName);
+    [processedKgNode, renamedFrom] = omkg.internal.conversion.mapLegacyPropertyNames(...
+        processedKgNode, typeShortName);
 
     propertyNames = fieldnames(processedKgNode)';
     propertyValues = cell(size(propertyNames));
@@ -93,7 +94,10 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
         currentPropertyValue = processedKgNode.(currentPropertyName);
 
         if ~isprop(omDummyNode, currentPropertyName)
-            showUnsupportedPropertyWarning(class(omDummyNode), currentPropertyName)
+            % Name the property as the payload carried it, which is the
+            % legacy name when the value was renamed on the way in.
+            showUnsupportedPropertyWarning(class(omDummyNode), ...
+                payloadPropertyName(currentPropertyName, renamedFrom))
             toKeep(i) = false;
             continue
         end
@@ -325,6 +329,13 @@ function tf = isEmbeddedNode(node)
         tf = isfield(node, 'at_type');
     else
         tf = false;
+    end
+end
+
+function propertyName = payloadPropertyName(propertyName, renamedFrom)
+% The name the Knowledge Graph used for a property, before any rename.
+    if isfield(renamedFrom, propertyName)
+        propertyName = renamedFrom.(propertyName);
     end
 end
 

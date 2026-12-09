@@ -209,6 +209,50 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
             testCase.verifyWarning(@() omkg.internal.conversion.convertKgNode(kgNode), ...
                 'OMKG:ConvertKgNode:UnsupportedProperty');
         end
+
+        function testLegacyNameWinsWhenCurrentNameIsNull(testCase)
+            % The Knowledge Graph writes an unset property as an explicit
+            % null, which jsondecode reads as []. The current name holding
+            % one carries no value, so the legacy copy is the one that
+            % survives.
+            typeIRI = 'https://openminds.om-i.org/instances/fileRepositoryType/swift';
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/repository-2', ...
+                'x_type', {{'https://openminds.om-i.org/types/FileRepository'}}, ...
+                'https___openminds_om_i_org_props_IRI', 'https://data-proxy.ebrains.eu/api/v1/buckets/d-2', ...
+                'https___openminds_om_i_org_props_repositoryType', struct('x_id', typeIRI));
+            kgNode.https___openminds_om_i_org_props_type = [];
+
+            omNode = testCase.verifyWarningFree(@() omkg.internal.conversion.convertKgNode(kgNode));
+
+            testCase.verifyNotEmpty(omNode.type);
+        end
+
+        function testRenamedPropertyReportsTheNameItArrivedUnder(testCase)
+            % A caller that reports a property back to the user needs the
+            % name the payload carried, not the name it was renamed to.
+            typeIRI = 'https://openminds.om-i.org/instances/contributionType/acquisition';
+            kgNode = struct('repositoryType', struct('x_id', typeIRI));
+
+            [mappedNode, renamedFrom] = ...
+                omkg.internal.conversion.mapLegacyPropertyNames(kgNode, "FileRepository");
+
+            testCase.verifyFalse(isfield(mappedNode, 'repositoryType'));
+            testCase.verifyTrue(isfield(mappedNode, 'type'));
+            testCase.verifyEqual(renamedFrom.type, "repositoryType");
+        end
+
+        function testNodeOfUntabledTypeIsLeftAlone(testCase)
+            % A type the table does not name keeps every property it has,
+            % and nothing is reported as renamed.
+            kgNode = struct('givenName', 'Ada');
+
+            [mappedNode, renamedFrom] = ...
+                omkg.internal.conversion.mapLegacyPropertyNames(kgNode, "Person");
+
+            testCase.verifyEqual(mappedNode, kgNode);
+            testCase.verifyEmpty(fieldnames(renamedFrom));
+        end
     end
 
     %% Basic Conversion Tests
