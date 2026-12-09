@@ -118,16 +118,12 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
                 currentPropertyValue = omkg.internal.conversion.convertKgNode(...
                     currentPropertyValue, "Ancestors", [options.Ancestors, enclosingNode]);
             end
-        elseif isdatetime(omDummyNode.(currentPropertyName)) && isText(currentPropertyValue)
-            % The Knowledge Graph writes timestamps as ISO 8601 with an
-            % offset and fractional seconds. The generated constructors
-            % validate name-value pairs with MATLAB's implicit datetime
-            % conversion, which reads a plain date but not that form, so
-            % the text is read here with the parser openMINDS uses when it
-            % reads a document. Text the parser cannot read is reported as
-            % a failed conversion that names the instance, the property and
-            % the text, since one instance can carry several date-time
-            % properties, e.g. startTime and endTime.
+        elseif isdatetime(omDummyNode.(currentPropertyName)) ...
+                && (ischar(currentPropertyValue) || isstring(currentPropertyValue))
+            % The constructor's implicit datetime conversion cannot read the
+            % KG's ISO 8601 timestamps (offset, fractional seconds), so they
+            % are parsed here. The failure names the property, since an
+            % instance can carry several, e.g. startTime and endTime.
             try
                 currentPropertyValue = openminds.internal.utility.parseIsoDateTime( ...
                     string(currentPropertyValue));
@@ -309,12 +305,6 @@ function path = propertyPath(ancestors)
         end
     end
     path = strjoin(segments, ".");
-end
-
-function tf = isText(value)
-% Cell values are handled as linked or embedded nodes before this is
-% reached, so only char and string arrive here.
-    tf = ischar(value) || isstring(value);
 end
 
 function tf = isLinkedNode(node)
