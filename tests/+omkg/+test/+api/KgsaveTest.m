@@ -259,17 +259,62 @@ classdef KgsaveTest < matlab.unittest.TestCase
         end
 
         function testApiError_KeepsOriginalErrorAsCause(testCase)
-            % The client's error survives as the cause, so a caller can
-            % branch on what actually failed
+            % The client's error survives unchanged as the cause, with its
+            % own stack and causes, so a caller can branch on what failed
             instance = testCase.TestInstances(1);
-            apiError = MException('MOCK:APIError', 'Simulated API error');
-            testCase.MockClient.setError('createNewInstanceWithId', apiError);
+            transportError = MException("MOCK:TransportError", "Connection reset");
+            apiError = MException("MOCK:APIError", "Simulated API error");
+            apiError = apiError.addCause(transportError);
+            testCase.MockClient.setError("createNewInstanceWithId", apiError);
 
             saveError = testCase.verifySaveFails(instance);
 
-            testCase.verifyNumElements(saveError.cause, 1)
-            testCase.verifyEqual(saveError.cause{1}.identifier, 'MOCK:APIError')
-            testCase.verifyEqual(saveError.cause{1}.message, 'Simulated API error')
+            testCase.assertNumElements(saveError.cause, 1)
+            apiCause = saveError.cause{1};
+            testCase.verifyEqual(apiCause.identifier, 'MOCK:APIError')
+            testCase.verifyEqual(apiCause.message, 'Simulated API error')
+            testCase.verifyNotEmpty(apiCause.stack, ...
+                'Expected the cause to keep the stack of where the client threw it')
+            testCase.assertNumElements(apiCause.cause, 1)
+            testCase.verifyEqual(apiCause.cause{1}.identifier, 'MOCK:TransportError')
+        end
+
+        function testApiError_MessageIncludesReason(testCase)
+            % The message names the reason as well as the instance. The
+            % percent sign checks that the reason is printed literally
+            % rather than read as a format specifier.
+            instance = testCase.TestInstances(1);
+            reason = "Quota at 100% for space";
+            apiError = MException("MOCK:APIError", "%s", reason);
+            testCase.MockClient.setError("createNewInstanceWithId", apiError);
+
+            saveError = testCase.verifySaveFails(instance);
+
+            testCase.verifyEqual(string(saveError.message), ...
+                "Failed to save instance 1 of 1: " + reason)
+        end
+
+        function testApiError_MidArrayFailure(testCase)
+            % Only the second of three instances fails: the first stays
+            % saved and the third is not attempted. The second has a KG
+            % identifier, so it is saved through updateInstance, the only
+            % method the mock is set to fail.
+            instances = testCase.TestInstances(1:3);
+            instances(2) = testCase.withKgIdentifier(instances(2), "person-2");
+            testCase.MockClient.setError("updateInstance", ...
+                MException("MOCK:APIError", "Simulated API error"));
+
+            saveError = testCase.verifySaveFails(instances);
+
+            testCase.verifyTrue(startsWith(saveError.message, "Failed to save instance 2 of 3:"), ...
+                "Expected the message to name the second of three instances")
+            testCase.verifyEqual(testCase.MockClient.getCallCount("updateInstance"), 1, ...
+                "Expected the second instance to be attempted once")
+            createCalls = testCase.MockClient.getCallsFor("createNewInstanceWithId");
+            testCase.assertNumElements(createCalls, 1, ...
+                "Expected only the first instance to be created, and the third not to be attempted")
+            testCase.verifyTrue(contains(string(createCalls(1).args{2}), "John"), ...
+                "Expected the created instance to be the first one")
         end
 
         function testApiError_MultipleInstances(testCase)
