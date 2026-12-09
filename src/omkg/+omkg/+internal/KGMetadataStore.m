@@ -201,9 +201,8 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
                     string(instance), class(instance), string(instance.id))
             end
 
-            uuidPattern = "^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$";
             label = extractAfter(string(instance.id), "_:");
-            if matches(label, regexpPattern(uuidPattern))
+            if omkg.util.isValidUUID(label)
                 uuid = label;
             else
                 uuid = string(matlab.lang.internal.uuid());
