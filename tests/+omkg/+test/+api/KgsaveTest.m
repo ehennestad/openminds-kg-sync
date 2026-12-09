@@ -258,6 +258,20 @@ classdef KgsaveTest < matlab.unittest.TestCase
                 'Expected SaveFailed error when API fails');
         end
 
+        function testApiError_KeepsOriginalErrorAsCause(testCase)
+            % The client's error survives as the cause, so a caller can
+            % branch on what actually failed
+            instance = testCase.TestInstances(1);
+            apiError = MException('MOCK:APIError', 'Simulated API error');
+            testCase.MockClient.setError('createNewInstanceWithId', apiError);
+
+            saveError = testCase.verifySaveFails(instance);
+
+            testCase.verifyNumElements(saveError.cause, 1)
+            testCase.verifyEqual(saveError.cause{1}.identifier, 'MOCK:APIError')
+            testCase.verifyEqual(saveError.cause{1}.message, 'Simulated API error')
+        end
+
         function testApiError_MultipleInstances(testCase)
             % Test error handling when API fails during batch save
             instances = testCase.TestInstances(1:2);
@@ -403,6 +417,22 @@ classdef KgsaveTest < matlab.unittest.TestCase
     end
 
     methods (Access = private)
+
+        function saveError = verifySaveFails(testCase, instance)
+            % Save the instance, verify kgsave fails, and return its error
+            %
+            %   verifyError reports the outputs of the function under test,
+            %   not the exception it raised, so an error whose cause or
+            %   message a test inspects is caught here instead.
+            try
+                kgsave(instance, 'Client', testCase.MockClient, 'Verbose', false);
+                saveError = MException.empty();
+            catch saveError
+                % Returned to the caller for inspection
+            end
+            testCase.assertNotEmpty(saveError, 'Expected kgsave to error');
+            testCase.verifyEqual(saveError.identifier, 'OMKG:kgsave:SaveFailed');
+        end
 
         function instances = createTestInstances(~)
             % Create test openMINDS instances for testing
