@@ -4,10 +4,160 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
     % This test suite covers the conversion of Knowledge Graph nodes to
     % openMINDS format, including edge cases and error handling.
 
+    properties (TestParameter)
+        % The two spellings of a zero UTC offset, each with a three-digit
+        % fraction of a second
+        zeroOffsetTimestamps = struct( ...
+            "Zulu", '2019-06-20T22:31:29.186Z', ...
+            "NumericOffset", '2019-06-20T22:31:29.186+00:00')
+    end
+
     methods (TestClassSetup)
         function setupTestEnvironment(testCase) %#ok<MANU>
             % Ensure openMINDS environment is available
             omkg.internal.checkEnvironment();
+        end
+    end
+
+    %% Date and date-time text
+    methods (Test)
+        function testDateTimeTextWithOffsetIsRead(testCase)
+            % The Knowledge Graph writes timestamps with fractional seconds
+            % and a UTC offset. The value must land in the datetime
+            % property as the instant it names.
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/validation-1', ...
+                'x_type', {{'https://openminds.om-i.org/types/ModelValidation'}}, ...
+                'https___openminds_om_i_org_props_startTime', '2019-06-20T22:31:29.186210+00:00');
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            expected = datetime(2019, 6, 20, 22, 31, 29.186210, 'TimeZone', 'UTC');
+            % The text carries microseconds, so the tolerance must be finer
+            % than the 210 microseconds lost if they were truncated.
+            testCase.verifyEqual(seconds(omNode.startTime - expected), 0, "AbsTol", 1e-6);
+        end
+
+        function testDateTextIsRead(testCase)
+            % A date-only property given a date as text.
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/dataset-version-1', ...
+                'x_type', {{'https://openminds.om-i.org/types/DatasetVersion'}}, ...
+                'https___openminds_om_i_org_props_releaseDate', '2023-05-05');
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            testCase.verifyEqual(omNode.releaseDate, datetime(2023, 5, 5));
+        end
+
+        function testThreeDigitFractionIsReadAsUtcInstant(testCase, zeroOffsetTimestamps)
+            % Text with three fractional digits, fewer than the six of the
+            % parser's offset format, still names the instant to the
+            % millisecond, in UTC.
+            kgNode = testCase.createModelValidationKgNode(zeroOffsetTimestamps);
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            testCase.assertEqual(omNode.startTime.TimeZone, 'UTC');
+            expected = datetime(2019, 6, 20, 22, 31, 29, 186, "TimeZone", "UTC");
+            testCase.verifyEqual(seconds(omNode.startTime - expected), 0, "AbsTol", 1e-6);
+        end
+
+        function testZuluSuffixIsRead(testCase)
+            % "Z" names the same zero offset as "+00:00".
+            kgNode = testCase.createModelValidationKgNode('2019-06-20T22:31:29Z');
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            expected = datetime(2019, 6, 20, 22, 31, 29, 'TimeZone', 'UTC');
+            testCase.verifyEqual(omNode.startTime, expected);
+        end
+
+        function testOffsetIsAppliedNotIgnored(testCase)
+            % A value two hours ahead of UTC names an instant two hours
+            % earlier in UTC, so the offset must shift the time rather than
+            % be dropped.
+            kgNode = testCase.createModelValidationKgNode('2019-06-20T22:31:29+02:00');
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            expected = datetime(2019, 6, 20, 20, 31, 29, 'TimeZone', 'UTC');
+            testCase.verifyEqual(omNode.startTime, expected);
+        end
+
+        function testDateTimeTextWithoutOffsetHasNoTimeZone(testCase)
+            % Text that names no offset names no instant, so the value stays
+            % unzoned rather than being read as UTC.
+            kgNode = testCase.createModelValidationKgNode('2019-06-20T22:31:29');
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            testCase.verifyEmpty(omNode.startTime.TimeZone);
+            testCase.verifyEqual(omNode.startTime, datetime(2019, 6, 20, 22, 31, 29));
+        end
+
+        function testUnreadableDateTextNamesTheInstance(testCase)
+            % Date text the parser cannot read is reported as a failed
+            % conversion naming the instance, so a caller converting a page
+            % can say which instance it left out, and naming the property
+            % and the text, since an instance can carry several date-time
+            % properties. The cause is the datetime error, which says why
+            % the text was not read.
+            kgNode = testCase.createModelValidationKgNode('not-a-timestamp');
+
+            conversionError = testCase.verifyConversionFails(kgNode);
+
+            testCase.verifySubstring(conversionError.message, 'validation-1');
+            testCase.verifySubstring(conversionError.message, 'property "startTime"');
+            testCase.verifySubstring(conversionError.message, '"not-a-timestamp"');
+            testCase.assertNumElements(conversionError.cause, 1);
+            testCase.verifyEqual(conversionError.cause{1}.identifier, ...
+                'MATLAB:datetime:UnrecognizedDateStringSuggestLocale');
+        end
+
+        function testTimeOnlyTextIsReportedAsFailedConversion(testCase)
+            % openMINDS documents a time without a date as a valid startTime,
+            % but no parser format reads that form, so it is reported with
+            % the instance that carried it instead of aborting the caller.
+            kgNode = testCase.createModelValidationKgNode('16:00:00+00:00');
+
+            testCase.verifyConversionFails(kgNode);
+        end
+
+        function testTimeOnlyTextWithoutOffsetIsDatedOnCurrentDay(testCase)
+            % parseIsoDateTime has no time-only format, so "16:00:00" falls
+            % through to datetime's own format guessing, which reads it as
+            % HH:mm:ss on the current day. The stored date is therefore the
+            % day of conversion, not a date the Knowledge Graph holds. The
+            % day is read before and after converting so that a conversion
+            % that crosses midnight still passes.
+            dayBefore = datetime("today");
+            kgNode = testCase.createModelValidationKgNode('16:00:00');
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            dayAfter = datetime("today");
+            testCase.verifyEmpty(omNode.startTime.TimeZone);
+            testCase.verifyEqual(timeofday(omNode.startTime), hours(16));
+            startDay = dateshift(omNode.startTime, "start", "day");
+            testCase.verifyTrue(ismember(startDay, [dayBefore, dayAfter]), ...
+                "Expected the time to be placed on the day of conversion.");
+        end
+
+        function testTimestampForDateOnlyPropertyKeepsValidatorCause(testCase)
+            % releaseDate accepts a date without a time, so a timestamp is
+            % rejected by the property validator. The rejection survives as
+            % the cause, which is what names the problem to the user.
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/model-version-1', ...
+                'x_type', {{'https://openminds.om-i.org/types/ModelVersion'}}, ...
+                'https___openminds_om_i_org_props_releaseDate', ...
+                    '2019-06-20T22:31:29.186210+00:00');
+
+            conversionError = testCase.verifyConversionFails(kgNode);
+
+            testCase.verifyEqual(conversionError.cause{1}.identifier, ...
+                'OPENMINDS_MATLAB:PropertyValidators:InvalidDate');
         end
     end
 
@@ -451,6 +601,21 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
     end
 
     methods (Access = private)
+        function conversionError = verifyConversionFails(testCase, kgNode)
+            % Convert the node, verify it fails, and return the error so the
+            % caller can inspect its message and cause
+            try
+                omkg.internal.conversion.convertKgNode(kgNode);
+                conversionError = MException.empty();
+            catch conversionError
+                % Returned to the caller for inspection
+            end
+            testCase.assertNotEmpty(conversionError, ...
+                'Expected convertKgNode to error');
+            testCase.verifyEqual(conversionError.identifier, ...
+                'OMKG:ConvertKGNode:ConversionFailed');
+        end
+
         function cache = useOpenMindsIdentityWithTemporaryCache(testCase)
             % Select the "openminds" identity policy against a temporary
             % cache file, with the user's real preferences restored after.
@@ -466,6 +631,14 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
     end
 
     methods (Static, Access = private)
+        function kgNode = createModelValidationKgNode(startTimeText)
+            % A ModelValidation payload carrying startTime as the given text
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/validation-1', ...
+                'x_type', {{'https://openminds.om-i.org/types/ModelValidation'}}, ...
+                'https___openminds_om_i_org_props_startTime', startTimeText);
+        end
+
         function kgNode = createSubjectKgNode(speciesKgIri)
             kgNode = struct(...
                 'x_id', 'https://kg.ebrains.eu/api/instances/subject-1', ...

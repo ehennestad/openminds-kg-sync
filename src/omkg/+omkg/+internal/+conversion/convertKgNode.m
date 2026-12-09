@@ -118,6 +118,22 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
                 currentPropertyValue = omkg.internal.conversion.convertKgNode(...
                     currentPropertyValue, "Ancestors", [options.Ancestors, enclosingNode]);
             end
+        elseif isdatetime(omDummyNode.(currentPropertyName)) ...
+                && (ischar(currentPropertyValue) || isstring(currentPropertyValue))
+            % The constructor's implicit datetime conversion cannot read the
+            % KG's ISO 8601 timestamps (offset, fractional seconds), so they
+            % are parsed here. The failure names the property, since an
+            % instance can carry several, e.g. startTime and endTime.
+            try
+                currentPropertyValue = openminds.internal.utility.parseIsoDateTime( ...
+                    string(currentPropertyValue));
+            catch MECause
+                unreadableText = sprintf( ...
+                    "Could not read ""%s"" as a date or date-time for property ""%s"".", ...
+                    string(currentPropertyValue), currentPropertyName);
+                throw(conversionFailed(class(omDummyNode), identifier, ...
+                    options.Ancestors, MECause, unreadableText))
+            end
         elseif ischar(currentPropertyValue)
             % Todo: Consider if this should be added to user preferences class.
             convertChar = getpref('omkg', 'ConvertChar', false);
@@ -151,10 +167,8 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
             nvPairs = [propertyNames; propertyValues];
             omNode = openminds.fromTypeName(type, identifier, nvPairs(:));
         catch MECause
-            ME = MException('OMKG:ConvertKGNode:ConversionFailed', '%s', ...
-                failureMessage(class(omDummyNode), identifier, options.Ancestors));
-            ME = ME.addCause(MECause);
-            throw(ME)
+            throw(conversionFailed(class(omDummyNode), identifier, ...
+                options.Ancestors, MECause))
         end
     end
 end
@@ -220,6 +234,30 @@ function unresolvedNode = createUnresolvedNode(node, expectedObject)
         unresolvedNode = feval(class(expectedObject), ...
             'id', node.at_id, 'IsReference', true);
     end
+end
+
+function ME = conversionFailed(className, identifier, ancestors, cause, detail)
+% conversionFailed - Exception naming the instance a conversion failed on
+%
+%   The cause carries what was wrong with the data; this message says
+%   which instance, and where it sits when it is embedded, so a caller
+%   that converts a page of instances can name the one it left out. A
+%   detail, when given, is appended to the message as a further sentence.
+
+    arguments
+        className
+        identifier
+        ancestors
+        cause (1,1) MException
+        detail (1,1) string = ""
+    end
+
+    failureText = string(failureMessage(className, identifier, ancestors));
+    if strlength(detail) > 0
+        failureText = failureText + " " + detail;
+    end
+    ME = MException("OMKG:ConvertKGNode:ConversionFailed", "%s", failureText);
+    ME = ME.addCause(cause);
 end
 
 function message = failureMessage(className, identifier, ancestors)
