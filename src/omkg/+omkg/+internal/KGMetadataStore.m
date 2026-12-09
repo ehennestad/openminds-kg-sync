@@ -193,15 +193,26 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
         %   id. Any other blank-node label only names the node within its
         %   document and is not a valid KG id, so a new UUID is generated.
 
-            if ~obj.isBlankNodeIdentifier(instance.id)
+            identifier = string(instance.id);
+
+            if ~isscalar(identifier) || ismissing(identifier) || identifier == ""
+                error('OMKG:KGMetadataStore:UnsupportedIdentifier', ...
+                    ['Cannot create a KG instance from "%s" of type "%s": ', ...
+                    'it carries no identifier. Give it a blank node ', ...
+                    'identifier ("_:<label>"), or its KG identifier if the ', ...
+                    'Knowledge Graph already holds it.'], ...
+                    string(instance), class(instance))
+            end
+
+            if ~obj.isBlankNodeIdentifier(identifier)
                 error('OMKG:KGMetadataStore:UnsupportedIdentifier', ...
                     ['Cannot create a KG instance from "%s" of type "%s": ', ...
                     'its identifier "%s" is neither a KG identifier nor a ', ...
                     'blank node identifier ("_:<label>").'], ...
-                    string(instance), class(instance), string(instance.id))
+                    string(instance), class(instance), identifier)
             end
 
-            label = extractAfter(string(instance.id), "_:");
+            label = extractAfter(identifier, "_:");
             if omkg.util.isValidUUID(label)
                 uuid = label;
             else

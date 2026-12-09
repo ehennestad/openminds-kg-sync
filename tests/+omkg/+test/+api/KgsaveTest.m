@@ -19,6 +19,10 @@ classdef KgsaveTest < matlab.unittest.TestCase
 
         % Test with different KG servers
         kgServers = {ebrains.kg.enum.KGServer.PROD, ebrains.kg.enum.KGServer.PREPROD}
+
+        % Identifiers that name nothing, in the two forms an instance can
+        % end up carrying
+        emptyIdentifiers = {"", []}
     end
 
     properties
@@ -175,6 +179,19 @@ classdef KgsaveTest < matlab.unittest.TestCase
             % reported rather than silently replaced by a fresh UUID
             instance = testCase.TestInstances(1);
             instance.id = "https://example.org/people/john-doe";
+            store = testCase.createStore();
+
+            testCase.verifyError(@() store.save(instance), ...
+                'OMKG:KGMetadataStore:UnsupportedIdentifier');
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 0, ...
+                'Expected no instance to be created');
+        end
+
+        function testCreateRejectsEmptyIdentifier(testCase, emptyIdentifiers)
+            % An instance that carries no identifier cannot be created:
+            % there is no label to take its KG UUID from
+            instance = testCase.TestInstances(1);
+            instance.id = emptyIdentifiers;
             store = testCase.createStore();
 
             testCase.verifyError(@() store.save(instance), ...
