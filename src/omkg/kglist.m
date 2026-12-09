@@ -83,17 +83,19 @@ function [instances, nextPageFcn, numListed] = kglist(type, kgOptions, options)
 
     numListed = numel(data);
     converted = cell(1, numListed);
-    failed = struct('Identifier', {}, 'Reason', {});
+    failed = struct('Identifier', cell(1, numListed), 'Reason', cell(1, numListed));
+    numFailed = 0;
 
     for i = 1:numListed
         try
             converted{i} = omkg.internal.conversion.convertKgNode(data{i});
         catch ME
-            failed(end+1) = struct( ...
-                'Identifier', nodeIdentifier(data{i}), ...
-                'Reason', deepestCause(ME)); %#ok<AGROW>
+            numFailed = numFailed + 1;
+            failed(numFailed).Identifier = nodeIdentifier(data{i});
+            failed(numFailed).Reason = deepestCause(ME);
         end
     end
+    failed = failed(1:numFailed);
 
     % Only the instances that converted are returned. A placeholder for
     % a failed one would be a node with a blank identifier and no
@@ -120,12 +122,18 @@ end
 
 function reportFailedConversions(failed, numListed)
 % One warning for the whole page, naming each instance that was left out
-% and why, so a shorter page is never silent.
+% and why, so a shorter page is never silent. Only the first few are
+% named, so a large page cannot bury the rest of the session's output.
+    maxNamed = 10;
     if isempty(failed)
         return
     end
+    named = failed(1:min(numel(failed), maxNamed));
     details = arrayfun(@(entry) sprintf('  %s: %s', entry.Identifier, entry.Reason), ...
-        failed, 'UniformOutput', false);
+        named, 'UniformOutput', false);
+    if numel(failed) > maxNamed
+        details{end+1} = sprintf('  ...and %d more', numel(failed)-maxNamed);
+    end
     warning('OMKG:kglist:ConversionFailed', ...
         ['%d of the %d instances the Knowledge Graph returned could not be ', ...
         'converted and were left out:\n%s'], numel(failed), numListed, strjoin(details, newline))
