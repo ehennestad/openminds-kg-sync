@@ -36,11 +36,15 @@ classdef Preferences < matlab.mixin.CustomDisplay & handle
 %       ConvertChar         (logical) : Whether a char property value of a
 %                                       downloaded KG node is converted to
 %                                       string before it is assigned to an
-%                                       openMINDS instance. A numeric
-%                                       property reads "7" as the number 7
-%                                       and '7' as its code point, so set
-%                                       this when a KG node spells numbers
-%                                       as text. Default: false.
+%                                       openMINDS instance. With true, '12'
+%                                       becomes the number 12 in a numeric
+%                                       property. With false, a numeric
+%                                       property reads a one-character value
+%                                       such as '7' as its code point, 55,
+%                                       and a longer value such as '12'
+%                                       fails the conversion of the node.
+%                                       String properties get the same text
+%                                       either way. Default: false.
 
     properties (SetObservable)
         DefaultServer (1,1) ebrains.kg.enum.KGServer = "preprod"
