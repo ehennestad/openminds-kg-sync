@@ -50,7 +50,9 @@ classdef KglistTest < matlab.unittest.TestCase
                 'x_type', 'https://openminds.om-i.org/types/DatasetVersion', ...
                 'https___openminds_om_i_org_props_releaseDate', '2018-02-26T07:00:47+00:00');
             mockClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
-            mockClient.setListResponse({good, bad});
+            % A paged response so the page after this one is empty, rather
+            % than the same page reported as failed a second time
+            mockClient.setPagedListResponse({good, bad}, 'PageSizeCap', 2);
 
             [instances, pager] = testCase.verifyWarning(...
                 @() kglist(type, 'from', uint64(0), 'size', uint64(2), 'Client', mockClient), ...
@@ -61,9 +63,61 @@ classdef KglistTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(startsWith(string(instances.id), "https://")), ...
                 'No placeholder with a blank identifier may be returned');
 
-            pager();
+            testCase.verifyWarningFree(@() pager(), ...
+                'The next page holds nothing, so nothing is reported for it');
             testCase.verifyTrue(mockClient.wasCalledWithOptionalParam('listInstances', 'from', uint64(2)), ...
                 'The next page starts after both listed instances');
+        end
+
+        function testPageWhoseEveryInstanceFailsIsNotTheEndOfTheListing(testCase)
+            % Every instance on the page failing leaves the result empty
+            % while the Knowledge Graph still had instances to give, so the
+            % listed count, not the result, says whether to keep paging.
+            type = openminds.enum.Types.DatasetVersion;
+            mockClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
+            mockClient.setPagedListResponse(...
+                {omkg.test.api.KglistTest.createUnconvertableKgNode('bad-1'), ...
+                 omkg.test.api.KglistTest.createUnconvertableKgNode('bad-2')}, 'PageSizeCap', 2);
+
+            [instances, pager, numListed] = testCase.verifyWarning(...
+                @() kglist(type, 'size', uint64(2), 'Client', mockClient), ...
+                'OMKG:kglist:ConversionFailed');
+
+            testCase.verifyEmpty(instances);
+            testCase.verifyClass(instances, type.ClassName, ...
+                'An all-failed page must still be an array of the listed type');
+            testCase.verifyEqual(numListed, 2, ...
+                'The Knowledge Graph listed two instances, so the listing goes on');
+            testCase.verifyClass(pager, 'function_handle');
+        end
+
+        function testTwoFailuresOnOnePageAreReportedInOneWarning(testCase)
+            % One warning per page, naming every instance left out of it.
+            type = openminds.enum.Types.DatasetVersion;
+            mockClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
+            mockClient.setPagedListResponse(...
+                {omkg.test.api.KglistTest.createUnconvertableKgNode('bad-1'), ...
+                 omkg.test.api.KglistTest.createUnconvertableKgNode('bad-2')}, 'PageSizeCap', 2);
+
+            testCase.verifyThat(...
+                @() kglist(type, 'size', uint64(2), 'Client', mockClient), ...
+                matlab.unittest.constraints.IssuesWarnings(...
+                    {'OMKG:kglist:ConversionFailed'}, 'RespectingCount', true), ...
+                'Both failures belong in one warning for the page');
+        end
+
+        function testPageThatFullyConvertsIsNotReported(testCase)
+            % Nothing is reported when nothing was left out.
+            type = openminds.enum.Types.Person;
+            pagedClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
+            pagedClient.setPagedListResponse(...
+                omkg.test.api.KglistTest.createSampleKgData(2), 'PageSizeCap', 2);
+
+            [instances, ~, numListed] = testCase.verifyWarningFree(...
+                @() kglist(type, 'size', uint64(2), 'Client', pagedClient));
+
+            testCase.verifyNumElements(instances, 2);
+            testCase.verifyEqual(numListed, 2);
         end
 
         function testFilterPropertyValidation(testCase)
@@ -176,13 +230,13 @@ classdef KglistTest < matlab.unittest.TestCase
             pagedClient.setPagedListResponse(...
                 omkg.test.api.KglistTest.createSampleKgData(5), 'PageSizeCap', 2);
 
-            [page, pager] = kglist(type, 'size', uint64(4), 'Client', pagedClient);
+            [page, pager, numListed] = kglist(type, 'size', uint64(4), 'Client', pagedClient);
             numCollected = 0;
             numPages = 0;
-            while ~isempty(page)
+            while numListed > 0
                 numCollected = numCollected + numel(page);
                 numPages = numPages + 1;
-                [page, pager] = pager();
+                [page, pager, numListed] = pager();
             end
 
             testCase.verifyEqual(numCollected, 5, 'Every instance should be listed exactly once');
@@ -191,8 +245,8 @@ classdef KglistTest < matlab.unittest.TestCase
         end
 
         function testDocumentedPagingLoopListsEveryInstanceOnce(testCase)
-            % The paging loop in the kglist help ends at the first empty
-            % page and lists every instance exactly once
+            % The paging loop in the kglist help ends once the Knowledge
+            % Graph lists nothing more, and lists every instance once
             type = openminds.enum.Types.Person;
             numInstances = 5;
             pagedClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
@@ -205,14 +259,14 @@ classdef KglistTest < matlab.unittest.TestCase
             listedIds = strings(1, 0);
             numPages = 0;
 
-            [people, nextPage] = kglist(type, 'size', uint64(2), 'Client', pagedClient);
-            while ~isempty(people) && numPages < maxPages
+            [people, nextPage, numListed] = kglist(type, 'size', uint64(2), 'Client', pagedClient);
+            while numListed > 0 && numPages < maxPages
                 listedIds = [listedIds, string({people.id})]; %#ok<AGROW>
                 numPages = numPages + 1;
-                [people, nextPage] = nextPage();
+                [people, nextPage, numListed] = nextPage();
             end
 
-            testCase.verifyEmpty(people, 'The loop should end at the first empty page');
+            testCase.verifyEqual(numListed, 0, 'The loop should end once the listing is exhausted');
             testCase.verifyNumElements(listedIds, numInstances, ...
                 'Every instance should be listed');
             testCase.verifyNumElements(unique(listedIds), numInstances, ...
@@ -227,6 +281,8 @@ classdef KglistTest < matlab.unittest.TestCase
             [instances, pager] = kglist(type, 'Client', emptyClient);
 
             testCase.verifyEmpty(instances, 'Should return empty array for empty response');
+            testCase.verifyClass(instances, type.ClassName, ...
+                'An empty result must still be an array of the listed type');
             testCase.verifyClass(pager, 'function_handle', 'Should still return pager function');
         end
 
@@ -316,6 +372,16 @@ classdef KglistTest < matlab.unittest.TestCase
             mockClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
             sampleData = omkg.test.api.KglistTest.createSampleKgData(numInstances);
             mockClient.setListResponse(sampleData);
+        end
+
+        function kgNode = createUnconvertableKgNode(shortId)
+            % A DatasetVersion whose releaseDate carries a timestamp.
+            % releaseDate accepts a date without a time, so its validator
+            % rejects the value and the instance fails to convert.
+            kgNode = struct(...
+                'x_id', ['https://kg.ebrains.eu/api/instances/' shortId], ...
+                'x_type', 'https://openminds.om-i.org/types/DatasetVersion', ...
+                'https___openminds_om_i_org_props_releaseDate', '2018-02-26T07:00:47+00:00');
         end
 
         function sampleData = createSampleKgData(numInstances)

@@ -1,9 +1,10 @@
-function [instances, nextPageFcn] = kglist(type, kgOptions, options)
+function [instances, nextPageFcn, numListed] = kglist(type, kgOptions, options)
 % kglist - List instances for a specified type
 %
 % Syntax:
 %   instances = kglist(type)
 %   [instances, nextPageFcn] = kglist(type, Name, Value)
+%   [instances, nextPageFcn, numListed] = kglist(type, Name, Value)
 %
 % Output Arguments:
 %   instances   - Instances of the listed type. An instance the Knowledge
@@ -15,14 +16,20 @@ function [instances, nextPageFcn] = kglist(type, kgOptions, options)
 %                 options (space, stage, filter, server, client). The
 %                 offset advances by the number of instances the Knowledge
 %                 Graph returned for this page, so a server that caps the
-%                 page size is paged through completely. Returns an empty
-%                 array once the listing is exhausted.
+%                 page size is paged through completely. Calling it past
+%                 the end of the listing lists nothing more.
+%   numListed   - Number of instances the Knowledge Graph returned for
+%                 this page, counting the ones that failed to convert.
+%                 Zero means the listing is exhausted. This is what a
+%                 paging loop tests: instances being empty does not mean
+%                 the end, since a page whose every instance failed to
+%                 convert is empty too.
 %
 % Example:
-%   [people, nextPage] = kglist("Person", "space", "common", "size", 20);
-%   while ~isempty(people)
+%   [people, nextPage, numListed] = kglist("Person", "space", "common", "size", 20);
+%   while numListed > 0
 %       % ... process people ...
-%       [people, nextPage] = nextPage();
+%       [people, nextPage, numListed] = nextPage();
 %   end
 
     arguments
@@ -59,7 +66,8 @@ function [instances, nextPageFcn] = kglist(type, kgOptions, options)
 
     % Initialize outputs
     instances = feval(sprintf('%s.empty', type.ClassName));
-    nextPageFcn = @() [];
+    nextPageFcn = @() exhaustedPage(type);
+    numListed = 0;
 
     % Get instances from KG API Client
     nvPairs = namedargs2cell(kgOptions);
@@ -73,11 +81,11 @@ function [instances, nextPageFcn] = kglist(type, kgOptions, options)
         data = num2cell(data);
     end
 
-    numInstances = numel(data);
-    converted = cell(1, numInstances);
+    numListed = numel(data);
+    converted = cell(1, numListed);
     failed = struct('Identifier', {}, 'Reason', {});
 
-    for i = 1:numInstances
+    for i = 1:numListed
         try
             converted{i} = omkg.internal.conversion.convertKgNode(data{i});
         catch ME
@@ -94,12 +102,20 @@ function [instances, nextPageFcn] = kglist(type, kgOptions, options)
     if ~isempty(converted)
         instances = [converted{:}];
     end
-    reportFailedConversions(failed, numInstances)
+    reportFailedConversions(failed, numListed)
 
-    pageRequest.from = pageRequest.from + numInstances;
+    pageRequest.from = pageRequest.from + numListed;
     pageArgs = namedargs2cell(pageRequest);
     clientArgs = namedargs2cell(options);
     nextPageFcn = @() kglist(type, pageArgs{:}, clientArgs{:});
+end
+
+function [instances, nextPageFcn, numListed] = exhaustedPage(type)
+% The page after the last one: nothing more to list, and a pager that can
+% be called again without the caller having to guard it.
+    instances = feval(sprintf('%s.empty', type.ClassName));
+    nextPageFcn = @() exhaustedPage(type);
+    numListed = 0;
 end
 
 function reportFailedConversions(failed, numListed)
