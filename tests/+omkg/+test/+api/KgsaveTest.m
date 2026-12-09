@@ -30,8 +30,8 @@ classdef KgsaveTest < matlab.unittest.TestCase
     end
 
     methods (TestClassSetup)
-        function setupOnce(testCase) %#ok<MANU>
-            omkg.internal.checkEnvironment()
+        function setupOnce(testCase)
+            testCase.applyFixture(omkg.test.fixtures.KgOpenMindsVersionFixture());
         end
     end
 
@@ -328,18 +328,19 @@ classdef KgsaveTest < matlab.unittest.TestCase
             end
         end
 
-        function testEnvironmentCheck(testCase)
-            % Test that environment check is called
+        function testVersionMismatchErrorsBeforeAnyRequest(testCase)
+            % Pinning the preference to a version other than the active
+            % one makes checkEnvironment fail. kgsave runs the check
+            % before it builds a request, so nothing reaches the client.
+            testCase.applyFixture(omkg.test.fixtures.PreferencesFixture());
+            omkg.setpref("KgOpenMINDSVersion", omkg.getpref("KgOpenMINDSVersion") + 1);
+
             instance = testCase.TestInstances(1);
-
-            % Mock the environment check to throw error
-            import matlab.unittest.fixtures.TemporaryFolderFixture
-            import matlab.unittest.fixtures.CurrentFolderFixture
-
-            % This would require mocking omkg.internal.checkEnvironment
-            % For now, just verify normal operation doesn't fail
-            ids = kgsave(instance, 'Client', testCase.MockClient, 'Verbose', false);
-            testCase.verifyNotEmpty(ids, 'Expected save to succeed with environment check');
+            testCase.verifyError(...
+                @() kgsave(instance, "Client", testCase.MockClient, "Verbose", false), ...
+                "OMKG:checkEnvironment:OpenMindsVersionMismatch")
+            testCase.verifyEqual(testCase.MockClient.getCallCount(), 0, ...
+                "kgsave must not send a request when the openMINDS version does not match")
         end
 
         function testDefaultParameterUsage(testCase)

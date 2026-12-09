@@ -11,6 +11,7 @@ classdef PreferencesTest < matlab.unittest.TestCase
         % Test parameters for different preference names and values
         DefaultServerValues = {ebrains.kg.enum.KGServer.PREPROD, ebrains.kg.enum.KGServer.PROD}
         DefaultSpaceValues = {"myspace", "testspace", "auto", "production"}
+        NonPositiveVersions = struct("Zero", 0, "Negative", -1)
     end
 
     methods (TestClassSetup)
@@ -105,6 +106,25 @@ classdef PreferencesTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(retrievedValue, 3, ...
                 'Set and retrieved KgOpenMINDSVersion values should match');
+        end
+
+        function testKgOpenMINDSVersionRejectsNonInteger(testCase)
+            % The pinned version is a major version number, formatted
+            % into "vN.0" with %d. A non-integer takes the %e fallback and
+            % yields a version string no openMINDS release carries.
+
+            testCase.verifyError(@() omkg.setpref("KgOpenMINDSVersion", 4.5), ...
+                'MATLAB:validators:mustBeInteger', ...
+                'KgOpenMINDSVersion should reject a non-integer version');
+        end
+
+        function testKgOpenMINDSVersionRejectsNonPositive(testCase, NonPositiveVersions)
+            % openMINDS major versions start at 1, so 0 and negative
+            % integers name no release.
+
+            testCase.verifyError(@() omkg.setpref("KgOpenMINDSVersion", NonPositiveVersions), ...
+                "MATLAB:validators:mustBePositive", ...
+                "KgOpenMINDSVersion should reject a version below 1");
         end
 
         function testControlledInstanceIdentityDefaultsToOpenMinds(testCase)
