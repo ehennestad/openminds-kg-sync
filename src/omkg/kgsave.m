@@ -36,6 +36,15 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
 %   ids - KG identifiers of saved instances
 %       Type: string array
 %
+% Errors:
+%   If an instance fails to save, kgsave raises an error with identifier
+%   OMKG:kgsave:SaveFailed. Its message gives the position of the failed
+%   instance in openmindsInstance ("instance 2 of 3") followed by the
+%   message of the underlying error, and that underlying error is kept
+%   unchanged as ME.cause{1}. Instances are saved one at a time in array
+%   order and nothing is rolled back: the instances before the failed one
+%   stay saved in the KG, and the instances after it are not saved.
+%
 % Examples:
 %   % Save a single instance
 %   person = openminds.core.Person();
@@ -90,8 +99,8 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
         try
             ids(i) = openmindsInstance(i).save(metadataStore);
         catch ME
-            saveError = MException('OMKG:kgsave:SaveFailed', ...
-                'Failed to save instance %d of %d.', i, numInstances);
+            saveError = MException("OMKG:kgsave:SaveFailed", ...
+                "Failed to save instance %d of %d: %s", i, numInstances, ME.message);
             throw(saveError.addCause(ME))
         end
     end
