@@ -463,14 +463,14 @@ classdef KgsaveTest < matlab.unittest.TestCase
 
     methods (Access = private)
 
-        function saveError = verifySaveFails(testCase, instance)
-            % Save the instance, verify kgsave fails, and return its error
+        function saveError = verifySaveFails(testCase, instances)
+            % Save the instances, verify kgsave fails, and return its error
             %
             %   verifyError reports the outputs of the function under test,
             %   not the exception it raised, so an error whose cause or
             %   message a test inspects is caught here instead.
             try
-                kgsave(instance, 'Client', testCase.MockClient, 'Verbose', false);
+                kgsave(instances, 'Client', testCase.MockClient, 'Verbose', false);
                 saveError = MException.empty();
             catch saveError
                 % Returned to the caller for inspection
