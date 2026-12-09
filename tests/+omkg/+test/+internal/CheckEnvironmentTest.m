@@ -20,9 +20,20 @@ classdef CheckEnvironmentTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function testPassesWhenActiveVersionIsPinned(~)
-            % Passing means returning; an error fails the test.
+        function testPassesWhenActiveVersionIsPinned(testCase)
+            % The class fixture has already run checkEnvironment, so the
+            % registry is reset first: the KG resolver found afterwards is
+            % then the one this call registered. The teardown registers
+            % it again in case the call errors.
+            registry = openminds.internal.resolver.LinkResolverRegistry.getSingleton();
+            testCase.addTeardown(@() openminds.registerLinkResolver(omkg.internal.KGResolver()))
+            registry.reset()
+            testCase.assertFalse(registry.hasLinkResolver("omkg.internal.KGResolver"))
+
             omkg.internal.checkEnvironment()
+
+            testCase.verifyTrue(registry.hasLinkResolver("omkg.internal.KGResolver"), ...
+                "checkEnvironment should register a KG link resolver when it passes")
         end
 
         function testErrorsInsteadOfSwitchingVersion(testCase)
