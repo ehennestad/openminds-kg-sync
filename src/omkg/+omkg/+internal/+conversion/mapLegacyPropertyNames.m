@@ -1,8 +1,8 @@
-function [kgNode, renamedFrom] = mapLegacyPropertyNames(kgNode, typeName)
+function kgNode = mapLegacyPropertyNames(kgNode, typeName)
 % mapLegacyPropertyNames - Move properties stored under pre-v4 names to their current names
 %
 % Syntax:
-%   [kgNode, renamedFrom] = omkg.internal.conversion.mapLegacyPropertyNames(kgNode, typeName)
+%   kgNode = omkg.internal.conversion.mapLegacyPropertyNames(kgNode, typeName)
 %
 % Input Arguments:
 %   kgNode   (1,1) struct - A Knowledge Graph node with the namespace IRI
@@ -12,12 +12,8 @@ function [kgNode, renamedFrom] = mapLegacyPropertyNames(kgNode, typeName)
 %                           name.
 %
 % Output Arguments:
-%   kgNode      - The node with each legacy property renamed to its
-%                 current name, when the current name held no value.
-%   renamedFrom - Struct with one field per renamed property, the current
-%                 name, holding the legacy name the value arrived under.
-%                 A caller that reports a property back to the user can
-%                 name the one that was in the payload.
+%   kgNode - The node with each legacy property renamed to its current
+%            name, when the current name held no value.
 %
 % The Knowledge Graph stores some properties under names from before
 % openMINDS v4. The table in resources/defaults/legacy_property_names.json
@@ -34,7 +30,6 @@ function [kgNode, renamedFrom] = mapLegacyPropertyNames(kgNode, typeName)
         typeName (1,1) string
     end
 
-    renamedFrom = struct();
     nameTable = legacyNameTable();
     if ~isfield(nameTable, typeName)
         return
@@ -50,7 +45,6 @@ function [kgNode, renamedFrom] = mapLegacyPropertyNames(kgNode, typeName)
             && ~omkg.internal.isEmptyValue(kgNode.(currentName));
         if ~currentHoldsValue
             kgNode.(currentName) = kgNode.(legacyName);
-            renamedFrom.(currentName) = legacyName;
         end
         kgNode = rmfield(kgNode, legacyName);
     end
@@ -62,11 +56,6 @@ function nameTable = legacyNameTable()
     if isempty(cached)
         filePath = fullfile(omkg.toolboxdir(), 'omkg', 'resources', 'defaults', ...
             'legacy_property_names.json');
-        if ~isfile(filePath)
-            error('OMKG:ConvertKgNode:MissingLegacyNameTable', ...
-                ['The table of pre-v4 property names is missing from the ', ...
-                'installation, expected at "%s". Reinstall the toolbox.'], filePath)
-        end
         cached = jsondecode(fileread(filePath));
         % jsondecode renames the leading-underscore comment key to x_comment.
         if isfield(cached, 'x_comment')

@@ -264,30 +264,13 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(omNode.type);
         end
 
-        function testRenamedPropertyReportsTheNameItArrivedUnder(testCase)
-            % A caller that reports a property back to the user needs the
-            % name the payload carried, not the name it was renamed to.
-            typeIRI = 'https://openminds.om-i.org/instances/contributionType/acquisition';
-            kgNode = struct('repositoryType', struct('x_id', typeIRI));
-
-            [mappedNode, renamedFrom] = ...
-                omkg.internal.conversion.mapLegacyPropertyNames(kgNode, "FileRepository");
-
-            testCase.verifyFalse(isfield(mappedNode, 'repositoryType'));
-            testCase.verifyTrue(isfield(mappedNode, 'type'));
-            testCase.verifyEqual(renamedFrom.type, "repositoryType");
-        end
-
         function testNodeOfUntabledTypeIsLeftAlone(testCase)
-            % A type the table does not name keeps every property it has,
-            % and nothing is reported as renamed.
+            % A type the table does not name keeps every property it has.
             kgNode = struct('givenName', 'Ada');
 
-            [mappedNode, renamedFrom] = ...
-                omkg.internal.conversion.mapLegacyPropertyNames(kgNode, "Person");
+            mappedNode = omkg.internal.conversion.mapLegacyPropertyNames(kgNode, "Person");
 
             testCase.verifyEqual(mappedNode, kgNode);
-            testCase.verifyEmpty(fieldnames(renamedFrom));
         end
     end
 
