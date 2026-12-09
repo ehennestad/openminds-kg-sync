@@ -23,6 +23,10 @@ classdef KgsaveTest < matlab.unittest.TestCase
         % Identifiers that name nothing, in the two forms an instance can
         % end up carrying
         emptyIdentifiers = {"", []}
+
+        % Blank-node UUIDs in both cases of hexadecimal digit
+        blankNodeUuids = {"9b2f1c2e-7d4a-4f0b-8c6d-3a5e1f2b4c7d", ...
+                          "9B2F1C2E-7D4A-4F0B-8C6D-3A5E1F2B4C7D"}
     end
 
     properties
@@ -122,18 +126,20 @@ classdef KgsaveTest < matlab.unittest.TestCase
                 'Expected createNewInstance called once per instance');
         end
 
-        function testCreateReusesBlankNodeUuid(testCase)
-            % The local blank-node UUID is sent as the KG instance id, so
-            % every save of the same local instance targets the same KG id
-            uuid = "9b2f1c2e-7d4a-4f0b-8c6d-3a5e1f2b4c7d";
+        function testCreateReusesBlankNodeUuid(testCase, blankNodeUuids)
+            % The local blank-node UUID is sent as the KG instance id, and
+            % the instance created under it is what kgsave returns
             instance = testCase.TestInstances(1);
-            instance.id = "_:" + uuid;
+            instance.id = "_:" + blankNodeUuids;
+            testCase.useEchoedCreateResponse();
 
-            kgsave(instance, 'Client', testCase.MockClient, 'Verbose', false);
+            ids = kgsave(instance, 'Client', testCase.MockClient, 'Verbose', false);
 
             call = testCase.MockClient.getLastCallFor('createNewInstanceWithId');
-            testCase.verifyEqual(string(call.args{1}), uuid, ...
+            testCase.verifyEqual(string(call.args{1}), blankNodeUuids, ...
                 'Expected the blank-node UUID to be used as the KG instance id');
+            testCase.verifyEqual(ids, testCase.kgIdentifier(blankNodeUuids), ...
+                'Expected the id of the created instance to be returned');
         end
 
         function testSecondSaveUpdatesTheCreatedInstance(testCase)
@@ -170,7 +176,7 @@ classdef KgsaveTest < matlab.unittest.TestCase
             kgsave(instance, 'Client', testCase.MockClient, 'Verbose', false);
 
             call = testCase.MockClient.getLastCallFor('createNewInstanceWithId');
-            testCase.verifyWarningFree(@() omkg.validator.mustBeValidUUID(string(call.args{1})), ...
+            testCase.verifyTrue(omkg.util.isValidUUID(string(call.args{1})), ...
                 'Expected a generated UUID as the KG instance id');
         end
 
