@@ -34,12 +34,12 @@ function [kgNode, renamedFrom] = mapLegacyPropertyNames(kgNode, typeName)
     end
 
     renamedFrom = struct();
-    table = legacyNameTable();
-    if ~isfield(table, typeName)
+    nameTable = legacyNameTable();
+    if ~isfield(nameTable, typeName)
         return
     end
 
-    aliases = table.(typeName);
+    aliases = nameTable.(typeName);
     for legacyName = string(fieldnames(aliases))'
         if ~isfield(kgNode, legacyName)
             continue
@@ -55,15 +55,22 @@ function [kgNode, renamedFrom] = mapLegacyPropertyNames(kgNode, typeName)
     end
 end
 
-function table = legacyNameTable()
+function nameTable = legacyNameTable()
 % The table is read once per session; the file does not change at run time.
     persistent cached
     if isempty(cached)
-        filePath = fullfile(omkg.toolboxdir(), 'omkg', 'resources', 'defaults', 'legacy_property_names.json');
+        filePath = fullfile(omkg.toolboxdir(), 'omkg', 'resources', 'defaults', ...
+            'legacy_property_names.json');
+        if ~isfile(filePath)
+            error('OMKG:ConvertKgNode:MissingLegacyNameTable', ...
+                ['The table of pre-v4 property names is missing from the ', ...
+                'installation, expected at "%s". Reinstall the toolbox.'], filePath)
+        end
         cached = jsondecode(fileread(filePath));
+        % jsondecode renames the leading-underscore comment key to x_comment.
         if isfield(cached, 'x_comment')
             cached = rmfield(cached, 'x_comment');
         end
     end
-    table = cached;
+    nameTable = cached;
 end
