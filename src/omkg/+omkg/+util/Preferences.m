@@ -33,6 +33,14 @@ classdef Preferences < matlab.mixin.CustomDisplay & handle
 %                                       "openminds" mode is kept in. Empty
 %                                       (default) means the "omkg" folder
 %                                       under userpath.
+%       ConvertChar         (logical) : Whether a char property value of a
+%                                       downloaded KG node is converted to
+%                                       string before it is assigned to an
+%                                       openMINDS instance. A numeric
+%                                       property reads "7" as the number 7
+%                                       and '7' as its code point, so set
+%                                       this when a KG node spells numbers
+%                                       as text. Default: false.
 
     properties (SetObservable)
         DefaultServer (1,1) ebrains.kg.enum.KGServer = "preprod"
@@ -41,6 +49,7 @@ classdef Preferences < matlab.mixin.CustomDisplay & handle
         ControlledInstanceIdentity (1,1) string ...
             {mustBeMember(ControlledInstanceIdentity, ["openminds", "kg"])} = "openminds"
         ControlledInstanceCacheFolder (1,1) string = ""
+        ConvertChar (1,1) logical = false
     end
 
     properties (Constant, Access = private)

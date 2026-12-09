@@ -83,6 +83,10 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
     propertyValues = cell(size(propertyNames));
     toKeep = true(size(propertyNames));
 
+    % Read once per node, so every char property of one node is converted
+    % under the same setting.
+    convertChar = omkg.getpref("ConvertChar");
+
     for i = 1:numel(propertyNames)
         currentPropertyName = propertyNames{i};
         currentPropertyValue = processedKgNode.(currentPropertyName);
@@ -119,8 +123,6 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
                     currentPropertyValue, "Ancestors", [options.Ancestors, enclosingNode]);
             end
         elseif ischar(currentPropertyValue)
-            % Todo: Consider if this should be added to user preferences class.
-            convertChar = getpref('omkg', 'ConvertChar', false);
             if convertChar
                 % If string, text numbers are correctly converted to numerics,
                 % if char they are converted to numeric arrays...
