@@ -1,0 +1,35 @@
+name: Before/after tests
+
+# Posts a table on each pull request comparing the tests it added or changed
+# on main (before) and on the pull request (after), so a reviewer sees what
+# each regression test shows without running it.
+
+on:
+  pull_request:
+    branches: main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  before-after:
+    name: Before/after tests
+    permissions:
+      contents: read
+      pull-requests: write
+    # Trial ref: switch to @v1 once matbox-actions releases this workflow
+    uses: ehennestad/matbox-actions/.github/workflows/before-after-tests-workflow.yml@claude/project-thread-ybgasz
+    with:
+      source_directory: src
+      tests_directory: tests
+
+      # The openMINDS add-on puts its model types on the path from its
+      # startup script (see tools/tasks/testToolbox.m)
+      setup_command: openminds.startup()
+
+      # Live tests need EBRAINS credentials
+      exclude_tags: LiveIntegration
+
+      matlab_release: latest
+      matlab_use_cache: true
