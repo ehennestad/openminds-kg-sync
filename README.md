@@ -28,8 +28,13 @@ matbox.installRequirements(path/to/toolboxRootDir)
 
 ### Syntax examples
 
-Listing types from a KG space:
+The toolbox reads and writes the openMINDS model version given by the `KgOpenMINDSVersion` preference (default 4). Select it before calling `kglist`, `kgpull` or `kgsave`, with no openMINDS instances in memory:
+``` matlab
+openminds.version(omkg.getpref("KgOpenMINDSVersion"))
 ```
+
+Listing types from a KG space:
+``` matlab
 persons = kglist("Person", space="common", from=1, size=20)
 ```
 
