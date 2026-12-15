@@ -395,6 +395,33 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
             testCase.verifyEqual(omNode.value, -0.25)
         end
 
+        function testUuidTextOnLinkedPropertyIsReadAsLink(testCase)
+            % Some KG instances hold a link as the bare UUID of the linked
+            % instance instead of {"@id": ...}.
+            uuid = "0b9e9d4a-6f4e-4d39-9c2b-2f6b8b0f1a11";
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/cell-patching-1', ...
+                'x_type', {{'https://openminds.om-i.org/types/CellPatching'}}, ...
+                'https___openminds_om_i_org_props_performedBy', char(uuid));
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            testCase.verifyEqual(string(omNode.getUnresolvedLinkIdentifiers()), ...
+                string(omkg.constants.KgInstanceIRIPrefix) + uuid)
+        end
+
+        function testUuidTextOnTextPropertyStaysText(testCase)
+            uuid = "0b9e9d4a-6f4e-4d39-9c2b-2f6b8b0f1a11";
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/person-1', ...
+                'x_type', 'https://openminds.ebrains.eu/core/Person', ...
+                'https___schema_org_givenName', char(uuid));
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            testCase.verifyEqual(omNode.givenName, uuid)
+        end
+
         function testDecimalCommaTextFailsTheConversion(testCase)
             % str2double reads "0,25" as 25, so a decimal comma is refused
             % instead of read as a different number.
