@@ -446,6 +446,19 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
             testCase.verifyEqual(omNode.familyName, "")
         end
 
+        function testEmptyTextForNonTextPropertyIsDropped(testCase)
+            % Empty text holds no value for a number, so the property is
+            % left unset instead of failing the conversion.
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/test-123', ...
+                'x_type', 'https://openminds.ebrains.eu/core/QuantitativeValue', ...
+                'https___schema_org_value', '');
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            testCase.verifyEmpty(omNode.value)
+        end
+
         function testNullValueLeavesPropertyUnset(testCase)
             % jsondecode gives null as [].
             kgNode = struct(...

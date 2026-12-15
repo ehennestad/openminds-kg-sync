@@ -24,8 +24,7 @@ classdef GetPropertyValuesTest < matlab.unittest.TestCase
         end
 
         function testUnsetListIsLeftOut(testCase)
-            % An unset (1,:) string property is string.empty, which
-            % isempty does report. Covered so the two shapes stay aligned.
+            % An unset list text property is an empty string array as well.
             term = openminds.controlledterms.Species();
             term.name = "Mus musculus";
 

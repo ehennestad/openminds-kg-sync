@@ -47,7 +47,7 @@ classdef KgIntegrationTest < matlab.unittest.TestCase
             % verify that links are resolved
             firstAuthor = dsv.author(1);
             testCase.verifyClass(firstAuthor, "openminds.core.Person")
-            testCase.verifyNotEmpty(firstAuthor.givenName, "Expected the author to have a given name")
+            testCase.verifyGreaterThan(strlength(firstAuthor.givenName), 0, "Expected the author to have a given name")
         end
 
         function testSave(testCase)
