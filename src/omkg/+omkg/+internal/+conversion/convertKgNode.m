@@ -119,12 +119,21 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
                     currentPropertyValue, "Ancestors", [options.Ancestors, enclosingNode]);
             end
         elseif ischar(currentPropertyValue)
-            % Todo: Consider if this should be added to user preferences class.
-            convertChar = getpref('omkg', 'ConvertChar', false);
-            if convertChar
-                % If string, text numbers are correctly converted to numerics,
-                % if char they are converted to numeric arrays...
-                currentPropertyValue = string(currentPropertyValue);
+            % The KG writes some numbers as text, e.g. a QuantitativeValue
+            % value of "2". MATLAB converts a char to a number by its
+            % character codes ('2' becomes 50), so text is read as a
+            % number by the property's type, and passed on as a string
+            % otherwise.
+            currentPropertyValue = string(currentPropertyValue);
+            if isnumeric(omDummyNode.(currentPropertyName))
+                try
+                    currentPropertyValue = readNumberText(currentPropertyValue, currentPropertyName, ...
+                        isinteger(omDummyNode.(currentPropertyName)));
+                catch MECause
+                    ME = MException("OMKG:ConvertKGNode:ConversionFailed", "%s", ...
+                        failureMessage(class(omDummyNode), identifier, options.Ancestors));
+                    throw(ME.addCause(MECause))
+                end
             end
         else
             % pass : value should not need processing
@@ -156,6 +165,26 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
             ME = ME.addCause(MECause);
             throw(ME)
         end
+    end
+end
+
+function number = readNumberText(text, propertyName, isWholeNumber)
+% readNumberText - Read text given for a number property as a number
+%
+%   Accepts a decimal number with an optional sign, fraction and exponent,
+%   such as "2", "-0.25" or "1e-3", and NaN and Inf. Other text, such as
+%   "0,25" or "about two", raises OMKG:ConvertKgNode:InvalidNumberText,
+%   naming the property and the text. str2double alone would read "0,25"
+%   as 25. With isWholeNumber, the number must also be whole, for an
+%   integer property.
+
+    numberPattern = "^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$|^[+-]?(NaN|Inf)$";
+    trimmedText = strtrim(text);
+    isNumberText = ~isempty(regexpi(trimmedText, numberPattern, "once"));
+    number = str2double(trimmedText);
+    if ~isNumberText || (isWholeNumber && number ~= round(number))
+        error("OMKG:ConvertKgNode:InvalidNumberText", ...
+            "Could not read ""%s"" as a number for property ""%s"".", text, propertyName)
     end
 end
 
