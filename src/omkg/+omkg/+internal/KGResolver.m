@@ -79,6 +79,7 @@ classdef KGResolver < openminds.interface.LinkResolver
             end
 
             identifier = string(instance.id);
+            obj.assertPinnedOpenMindsVersion(identifier)
             cache = omkg.internal.ControlledInstanceCache.instance();
 
             % Under the "openminds" identity policy a controlled instance
@@ -124,6 +125,29 @@ classdef KGResolver < openminds.interface.LinkResolver
     end
 
     methods (Static, Access = private)
+        function assertPinnedOpenMindsVersion(identifier)
+        % assertPinnedOpenMindsVersion - Error if another openMINDS version is active
+        %
+        %   A link is resolved into openMINDS classes of the active model
+        %   version, and the instance that holds the link was converted
+        %   under the pinned one. resolveNode checks the version itself,
+        %   before downloadMetadata runs checkEnvironment, so that the
+        %   error names the link and does not tell the user to clear the
+        %   openMINDS instances in memory, which include the instance that
+        %   holds the link.
+            pinnedVersion = omkg.getpref("KgOpenMINDSVersion");
+            pinnedVersionStr = sprintf("v%d.0", pinnedVersion);
+            activeVersionStr = openminds.version();
+            if ~strcmp(activeVersionStr, pinnedVersionStr)
+                error("OMKG:KGResolver:OpenMindsVersionMismatch", ...
+                    ['Could not resolve the link "%s". Knowledge Graph links are ', ...
+                    'resolved under openMINDS %s (preference "KgOpenMINDSVersion"), ', ...
+                    'but openMINDS_MATLAB is on %s. Run openminds.version(%d), ', ...
+                    'then resolve the link again.'], ...
+                    identifier, pinnedVersionStr, activeVersionStr, pinnedVersion)
+            end
+        end
+
         function instance = resolveControlledInstance(instance, openMindsIdentifier)
         % resolveControlledInstance - Populate a reference from the local library
         %
