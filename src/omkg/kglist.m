@@ -93,8 +93,11 @@ function [instances, nextPageFcn, numListed] = kglist(type, kgOptions, options)
     droppedProperties = omkg.internal.conversion.DroppedPropertyLog();
     for i = 1:numListed
         try
+            % Counted only for the instances that convert and are returned
+            nodeDroppedProperties = omkg.internal.conversion.DroppedPropertyLog();
             converted{i} = omkg.internal.conversion.convertKgNode(data{i}, ...
-                "DroppedProperties", droppedProperties);
+                DroppedProperties=nodeDroppedProperties);
+            droppedProperties.append(nodeDroppedProperties)
         catch ME
             numFailed = numFailed + 1;
             failed(numFailed).Identifier = string(data{i}.at_id);

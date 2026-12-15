@@ -287,7 +287,7 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
             droppedProperties = omkg.internal.conversion.DroppedPropertyLog();
 
             testCase.verifyWarningFree(@() omkg.internal.conversion.convertKgNode( ...
-                {kgNode, kgNode}, "DroppedProperties", droppedProperties));
+                {kgNode, kgNode}, DroppedProperties=droppedProperties));
 
             testCase.verifyEqual(droppedProperties.TypeNames, "openminds.core.actors.Person")
             testCase.verifyEqual(droppedProperties.PropertyNames, "unsupportedProperty")

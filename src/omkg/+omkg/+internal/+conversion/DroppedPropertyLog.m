@@ -1,4 +1,4 @@
-classdef DroppedPropertyLog < handle
+classdef (Sealed) DroppedPropertyLog < handle
 % DroppedPropertyLog - Collect the properties dropped while a response is converted
 %
 %   convertKgNode drops a property that the openMINDS type does not
@@ -10,9 +10,10 @@ classdef DroppedPropertyLog < handle
 %   name with the number of instances it was dropped from.
 %
 % Example:
-%   log = omkg.internal.conversion.DroppedPropertyLog();
-%   omNodes = omkg.internal.conversion.convertKgNode(kgNodes, DroppedProperties=log);
-%   log.report()
+%   droppedProperties = omkg.internal.conversion.DroppedPropertyLog();
+%   omNodes = omkg.internal.conversion.convertKgNode(kgNodes, ...
+%       DroppedProperties=droppedProperties);
+%   droppedProperties.report()
 
     properties (SetAccess = private)
         % TypeNames - openMINDS class name of each dropped property
@@ -41,6 +42,24 @@ classdef DroppedPropertyLog < handle
                 obj.TypeNames(end+1) = typeName;
                 obj.PropertyNames(end+1) = propertyName;
                 obj.Counts(end+1) = 1;
+            end
+        end
+
+        function append(obj, other)
+        % append - Add the counts of another log to this one
+        %
+        %   A caller that leaves out an instance which failed to convert
+        %   records that instance in a log of its own, and appends it only
+        %   when the conversion succeeds.
+            arguments
+                obj (1,1) omkg.internal.conversion.DroppedPropertyLog
+                other (1,1) omkg.internal.conversion.DroppedPropertyLog
+            end
+
+            for i = 1:numel(other.Counts)
+                for j = 1:other.Counts(i)
+                    obj.record(other.TypeNames(i), other.PropertyNames(i))
+                end
             end
         end
 

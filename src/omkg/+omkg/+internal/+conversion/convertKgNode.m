@@ -66,7 +66,7 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
                 ancestors(end).Index = i;
             end
             omNode{i} = omkg.internal.conversion.convertKgNode(kgNode{i}, ...
-                "Ancestors", ancestors, "DroppedProperties", options.DroppedProperties);
+                Ancestors=ancestors, DroppedProperties=options.DroppedProperties);
         end
 
         omNode = omkg.util.concatTypesIfHomogeneous(omNode);
@@ -135,8 +135,8 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
                     'PropertyName', string(currentPropertyName), ...
                     'Index', []);
                 currentPropertyValue = omkg.internal.conversion.convertKgNode(...
-                    currentPropertyValue, "Ancestors", [options.Ancestors, enclosingNode], ...
-                    "DroppedProperties", options.DroppedProperties);
+                    currentPropertyValue, Ancestors=[options.Ancestors, enclosingNode], ...
+                    DroppedProperties=options.DroppedProperties);
             end
         elseif ischar(currentPropertyValue)
             % Todo: Consider if this should be added to user preferences class.
