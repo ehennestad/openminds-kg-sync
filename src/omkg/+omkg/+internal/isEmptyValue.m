@@ -9,21 +9,22 @@ function tf = isEmptyValue(value)
 %       payload, or a field of an instance's toStruct().
 %
 % Output Arguments:
-%   tf (1,1) logical - True if the value is absent: null, an empty array,
-%       or a missing string. Text is a value, also when it is empty.
+%   tf (1,1) logical - True if the value is empty, missing, or text with
+%       no characters.
 %
-%   openMINDS keeps empty text distinct from an unset text property: an
-%   unset property holds an empty string array, and "" is a value that is
-%   kept and written. jsondecode gives "" as '' (a 0-by-0 char), which
-%   isempty reports as empty, so char is tested before isempty. The rule is
-%   the one openMINDS applies in ControlledTerm.isEmptyValue, which is
-%   private there.
+%   An unset openMINDS text property holds an empty string array, and
+%   jsondecode gives null as []; isempty covers both. Text with no
+%   characters ("", or '' as jsondecode gives it) also counts as empty.
+%   openMINDS keeps "" as a value and checks it against the property's
+%   pattern, so a "" from the KG for a property with a pattern would fail
+%   the conversion of the whole instance. The KG holds "" for optional
+%   text such as DatasetVersion.fullName, where it carries no information.
 
-    if ischar(value)
-        tf = false;
+    if isempty(value)
+        tf = true;
     elseif isstring(value)
-        tf = all(ismissing(value));
+        tf = all(ismissing(value) | value == "");
     else
-        tf = isempty(value);
+        tf = false;
     end
 end

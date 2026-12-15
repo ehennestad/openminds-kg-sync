@@ -3,7 +3,7 @@ classdef GetPropertyValuesTest < matlab.unittest.TestCase
 %
 %   The function decides which of an instance's properties carry a value
 %   worth copying onto another instance. The cases below are the shapes an
-%   unset openMINDS property takes, and empty text, which is a value.
+%   unset openMINDS property takes, and empty text.
 
     methods (TestClassSetup)
         function setupEnvironment(~)
@@ -44,16 +44,15 @@ classdef GetPropertyValuesTest < matlab.unittest.TestCase
             testCase.verifyEqual(values{strcmp(names, 'synonym')}, ["mouse", "house mouse"])
         end
 
-        function testEmptyTextIsKept(testCase)
-            % "" assigned to a text property is a value that openMINDS
-            % writes, so it is copied like any other value.
+        function testEmptyTextIsLeftOut(testCase)
+            % "" holds no text, so it is not copied onto another instance.
             term = openminds.controlledterms.Species();
             term.name = "Mus musculus";
             term.definition = "";
 
-            [names, values] = omkg.internal.getPropertyValues(term);
+            names = omkg.internal.getPropertyValues(term);
 
-            testCase.verifyEqual(values{strcmp(names, 'definition')}, "")
+            testCase.verifyFalse(any(strcmp(names, 'definition')))
         end
 
         function testMissingStringIsLeftOut(testCase)

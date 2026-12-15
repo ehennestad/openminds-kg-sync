@@ -93,14 +93,13 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
             continue
         end
 
-        % A KG node can carry an optional property as an explicit null,
-        % decoded by jsondecode as []. An empty double fails validation of
-        % a property of another class, so absent values are dropped
-        % instead of forwarded. Empty text is a value for a text property,
-        % and is dropped for any other, where it holds no value either.
-        isEmptyText = ischar(currentPropertyValue) && isempty(currentPropertyValue);
-        if omkg.internal.isEmptyValue(currentPropertyValue) ...
-                || (isEmptyText && ~isstring(omDummyNode.(currentPropertyName)))
+        if omkg.internal.isEmptyValue(currentPropertyValue)
+            % A KG node can carry an optional property as an explicit null,
+            % decoded by jsondecode as []. Passing that through as a
+            % Name=Value pair fails validation for scalar-typed properties
+            % that have no tolerance for an explicit empty (e.g. a (1,1)
+            % string property), so absent values are dropped instead of
+            % forwarded.
             toKeep(i) = false;
             continue
         end

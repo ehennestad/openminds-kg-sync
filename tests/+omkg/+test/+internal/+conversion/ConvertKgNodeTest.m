@@ -432,9 +432,10 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
                 'Should handle empty cell arrays');
         end
 
-        function testEmptyTextIsKeptAsValue(testCase)
-            % jsondecode gives "" as ''. openMINDS keeps empty text as a
-            % value distinct from an unset property, so it is passed on.
+        function testEmptyTextLeavesPropertyUnset(testCase)
+            % jsondecode gives "" as ''. The KG holds "" for optional text
+            % that carries no information, and openMINDS would check a ""
+            % against the property's pattern, so it is dropped.
             kgNode = struct(...
                 'x_id', 'https://kg.ebrains.eu/api/instances/test-123', ...
                 'x_type', 'https://openminds.ebrains.eu/core/Person', ...
@@ -443,20 +444,7 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
 
             omNode = omkg.internal.conversion.convertKgNode(kgNode);
 
-            testCase.verifyEqual(omNode.familyName, "")
-        end
-
-        function testEmptyTextForNonTextPropertyIsDropped(testCase)
-            % Empty text holds no value for a number, so the property is
-            % left unset instead of failing the conversion.
-            kgNode = struct(...
-                'x_id', 'https://kg.ebrains.eu/api/instances/test-123', ...
-                'x_type', 'https://openminds.ebrains.eu/core/QuantitativeValue', ...
-                'https___schema_org_value', '');
-
-            omNode = omkg.internal.conversion.convertKgNode(kgNode);
-
-            testCase.verifyEmpty(omNode.value)
+            testCase.verifyEmpty(omNode.familyName)
         end
 
         function testNullValueLeavesPropertyUnset(testCase)
