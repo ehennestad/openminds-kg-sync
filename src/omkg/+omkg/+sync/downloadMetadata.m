@@ -98,7 +98,7 @@ function omNode = downloadMetadata(kgIdentifier, options)
             failedConversions = [failedConversions, failed]; %#ok<AGROW>
 
             % Reconstruct list of IRIs as response is not same order as request
-            linkedIRIs = string(cellfun(@(c) c.id, newNodes, 'UniformOutput', false));
+            linkedIRIs = string(cellfun(@(c) c.id, newNodes, UniformOutput=false));
 
             allNodes = [allNodes, newNodes]; %#ok<AGROW>
             resolvedIRIs = [resolvedIRIs, linkedIRIs]; %#ok<AGROW>
@@ -119,27 +119,37 @@ end
 function [omNodes, failed] = convertLinkedNodes(kgNodes)
 % convertLinkedNodes - Convert linked nodes one by one, collecting failures
 %
-%   A linked node that cannot be converted is left out, so the link to it
-%   stays a reference, and the rest of the pull goes on. omNodes is a cell
-%   row of the converted nodes; failed lists the identifier of each node
-%   left out and the reason.
+%   A linked node whose data cannot be converted is left out, so the link
+%   to it stays a reference, and the rest of the pull goes on. omNodes is a
+%   cell row of the converted nodes; failed lists the identifier of each
+%   node left out and the reason. Only failures caused by the node's data
+%   are collected: a failed conversion, or a type the model does not have.
+%   Any other error is raised.
+
+    dataErrorIdentifiers = [ ...
+        "OMKG:ConvertKGNode:ConversionFailed", ...
+        "OPENMINDS_MATLAB:Validators:InvalidOpenMINDSIRI"];
 
     omNodes = cell(1, numel(kgNodes));
     failed = emptyFailedConversions();
     for i = 1:numel(kgNodes)
+        kgNode = omkg.internal.conversion.normalizeJsonLdKeywords(kgNodes{i});
         try
-            omNodes{i} = omkg.internal.conversion.convertKgNode(kgNodes{i});
+            omNodes{i} = omkg.internal.conversion.convertKgNode(kgNode);
         catch conversionError
+            if ~ismember(conversionError.identifier, dataErrorIdentifiers)
+                rethrow(conversionError)
+            end
             failed(end+1) = struct( ...
-                'Identifier', string(omkg.internal.conversion.getNodeKeywords(kgNodes{i}, "@id")), ...
-                'Reason', deepestCauseMessage(conversionError)); %#ok<AGROW>
+                "Identifier", string(omkg.internal.conversion.getNodeKeywords(kgNode, "@id")), ...
+                "Reason", deepestCauseMessage(conversionError)); %#ok<AGROW>
         end
     end
     omNodes = omNodes(~cellfun(@isempty, omNodes));
 end
 
 function failed = emptyFailedConversions()
-    failed = reshape(struct('Identifier', {}, 'Reason', {}), 1, 0);
+    failed = reshape(struct("Identifier", {}, "Reason", {}), 1, 0);
 end
 
 function reportFailedConversions(failed)
@@ -153,14 +163,18 @@ function reportFailedConversions(failed)
         return
     end
     named = failed(1:min(numel(failed), maxNamed));
-    details = arrayfun(@(entry) sprintf('  %s: %s', entry.Identifier, entry.Reason), ...
-        named, 'UniformOutput', false);
+    details = arrayfun(@(entry) sprintf("  %s: %s", entry.Identifier, entry.Reason), named);
     if numel(failed) > maxNamed
-        details{end+1} = sprintf('  ...and %d more', numel(failed) - maxNamed);
+        details(end+1) = sprintf("  ...and %d more", numel(failed) - maxNamed);
     end
-    warning('OMKG:DownloadMetadata:LinkedInstanceConversionFailed', ...
-        ['%d linked instances could not be converted and are left as ', ...
-        'references:\n%s'], numel(failed), strjoin(details, newline))
+    if isscalar(failed)
+        summary = "1 linked instance could not be converted and is left as a reference";
+    else
+        summary = sprintf("%d linked instances could not be converted and are left as references", ...
+            numel(failed));
+    end
+    warning("OMKG:DownloadMetadata:LinkedInstanceConversionFailed", ...
+        "%s:\n%s", summary, strjoin(details, newline))
 end
 
 function message = deepestCauseMessage(ME)

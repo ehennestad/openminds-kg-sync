@@ -8,7 +8,10 @@ function omInstance = kgpull(identifier, options)
 % Description:
 %   Downloads the instance with the given Knowledge Graph identifier and
 %   returns it as an openMINDS instance. Linked instances are returned as
-%   unresolved references unless NumLinksToResolve is raised.
+%   unresolved references unless NumLinksToResolve is raised. A linked
+%   instance that is downloaded but cannot be converted also stays a
+%   reference, and is named in the warning
+%   OMKG:DownloadMetadata:LinkedInstanceConversionFailed.
 %
 % Input Arguments:
 %   identifier - KG identifier of the instance to retrieve
