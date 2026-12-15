@@ -59,36 +59,51 @@ end
 
 ## Read linked instances
 
-`kglist` and `kgpull` return a linked instance as a reference: an instance of the linked type whose `IsReference` property is true and which holds only its KG identifier. Its other properties are empty until the reference is resolved. A `DatasetVersion`'s `repository` is such a reference, so its `IRI` is empty after listing:
+`kglist` and `kgpull` return a linked instance as a reference that holds only its KG identifier, in the `id` property. Its other properties are empty until the reference is resolved. For a property with one linked type, such as a `DatasetVersion`'s `repository` (a `FileRepository`), the reference is an instance of that type whose `IsReference` property is true, so its `IRI` is empty after listing:
 
 ```matlab
 datasetVersion = allDatasetVersions(1);
 datasetVersion.repository.IsReference   % true
 ```
 
-`resolve` downloads the linked instance and returns it:
+A property that can link to several types, such as `author` (a `Person`, `Organization` or `Consortium`), holds an `openminds.base.MixedTypeSet` that wraps the reference.
+
+`resolve` downloads the linked instance and returns it. Resolving a mixed-type property returns a cell array, since its instances can be of different classes:
 
 ```matlab
 repository = datasetVersion.repository.resolve();
 repository.IRI
 ```
 
-`kgpull` resolves links while it downloads. `NumLinksToResolve` sets how many orders of links it follows:
+`resolve` downloads from the server in the `DefaultServer` preference, whatever `Server` the instance was listed from. To resolve links of instances read from `PROD`, set `omkg.setpref("DefaultServer", "PROD")` first.
+
+`kgpull` resolves links while it downloads, from the server given by its `Server` option. `NumLinksToResolve` sets how many orders of links it follows, and each order is fetched in one bulk request:
 
 ```matlab
 datasetVersion = kgpull(datasetVersionId, NumLinksToResolve=1, Server="PROD");
 datasetVersion.repository.IRI
 ```
 
-Each resolved link is one KG request. To read one linked type for many instances, list that type in its space and join the two lists on the KG identifier, the `id` property:
+Each `resolve` call is one KG request. To read one linked type for many listed instances, list that type in its space and join the two lists on `id`. A `DatasetVersion` without a repository has an empty `repository`, so build the identifiers one per dataset version:
 
 ```matlab
 % allRepositories: every FileRepository in the "dataset" space, paged as above
-repositoryReferences = [allDatasetVersions.repository];
-[isListed, index] = ismember([repositoryReferences.id], [allRepositories.id]);
+repositoryIds = strings(1, numel(allDatasetVersions));
+for i = 1:numel(allDatasetVersions)
+    if ~isempty(allDatasetVersions(i).repository)
+        repositoryIds(i) = allDatasetVersions(i).repository.id;
+    end
+end
+[hasRepository, repositoryIndex] = ismember(repositoryIds, [allRepositories.id]);
 ```
 
-Controlled terms are not downloaded. Under the default `ControlledInstanceIdentity` preference, `"openminds"`, a link to a controlled term such as a `Species` becomes the matching instance of the local openMINDS library, with its properties filled in. A controlled term the local library does not have stays a reference, with the warning `OMKG:ConvertKgNode:ControlledInstanceNotInLibrary`.
+Controlled terms, such as a `Species`, are matched to the local openMINDS library. Under the default `ControlledInstanceIdentity` preference, `"openminds"`, a link to a controlled term becomes the matching library instance, with its properties filled in, when the toolbox knows the term's openMINDS identity. It keeps these identities in a cache. `kgpull` downloads the identities of the controlled terms it meets that are not in the cache. `kglist` uses only the cache, and leaves a link to a term that is not in it as a reference. To fill the cache before listing, run:
+
+```matlab
+omkg.downloadControlledInstances(Server="PROD")
+```
+
+A controlled term the local library does not have stays a reference, with the warning `OMKG:ConvertKgNode:ControlledInstanceNotInLibrary`.
 
 ## Warnings while listing
 

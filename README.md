@@ -50,7 +50,7 @@ kgsave(someInstance)
 
 
 ### Getting started tutorial
-See the [Getting Started](https://github.com/ehennestad/openminds-kg-sync/blob/main/docs/GettingStarted.md) tutorial for writing to your own space, and [Reading released metadata](docs/ReadingReleasedMetadata.md) for reading released metadata from the production KG: server, spaces, paging and linked instances.
+See the [Getting Started](https://github.com/ehennestad/openminds-kg-sync/blob/main/docs/GettingStarted.md) tutorial for writing to your own space, and [Reading released metadata](https://github.com/ehennestad/openminds-kg-sync/blob/main/docs/ReadingReleasedMetadata.md) for reading released metadata from the production KG: server, spaces, paging and linked instances.
 
 ## Contributing
 Please see the [Contributing guidelines](.github/CONTRIBUTING.md) and the [Developer notes](.github/DeveloperNotes.md)
