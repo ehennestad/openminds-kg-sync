@@ -179,17 +179,25 @@ end
 function tf = isKgIdentifierText(text)
 % isKgIdentifierText - Whether text is a KG instance UUID or IRI
     uuidPattern = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
-    kgPrefix = regexptranslate("escape", omkg.constants.KgInstanceIRIPrefix);
-    tf = matches(text, regexpPattern("^(" + kgPrefix + ")?" + uuidPattern + "$"));
+    instancePrefix = regexptranslate("escape", kgInstanceIRIPrefix());
+    tf = matches(text, regexpPattern("^(" + instancePrefix + ")?" + uuidPattern + "$"));
 end
 
 function iri = toKgInstanceIRI(text)
 % toKgInstanceIRI - The KG instance IRI of a UUID or IRI given as text
-    if startsWith(text, omkg.constants.KgInstanceIRIPrefix)
+    if startsWith(text, kgInstanceIRIPrefix())
         iri = text;
     else
-        iri = omkg.constants.KgInstanceIRIPrefix + text;
+        iri = kgInstanceIRIPrefix() + text;
     end
+end
+
+function prefix = kgInstanceIRIPrefix()
+% kgInstanceIRIPrefix - The KG instance IRI up to the UUID
+%
+%   omkg.constants.KgInstanceIRIPrefix ends at "/instances", without the
+%   slash before the UUID.
+    prefix = string(omkg.constants.KgInstanceIRIPrefix) + "/";
 end
 
 function number = readNumberText(text, propertyName, isWholeNumber)

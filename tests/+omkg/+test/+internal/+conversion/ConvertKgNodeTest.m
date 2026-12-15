@@ -407,7 +407,19 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
             omNode = omkg.internal.conversion.convertKgNode(kgNode);
 
             testCase.verifyEqual(string(omNode.getUnresolvedLinkIdentifiers()), ...
-                string(omkg.constants.KgInstanceIRIPrefix) + uuid)
+                "https://kg.ebrains.eu/api/instances/" + uuid)
+        end
+
+        function testKgIriTextOnLinkedPropertyIsReadAsLink(testCase)
+            iri = "https://kg.ebrains.eu/api/instances/0b9e9d4a-6f4e-4d39-9c2b-2f6b8b0f1a11";
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/cell-patching-1', ...
+                'x_type', {{'https://openminds.om-i.org/types/CellPatching'}}, ...
+                'https___openminds_om_i_org_props_performedBy', char(iri));
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            testCase.verifyEqual(string(omNode.getUnresolvedLinkIdentifiers()), iri)
         end
 
         function testUuidTextOnTextPropertyStaysText(testCase)
