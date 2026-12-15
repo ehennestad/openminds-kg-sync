@@ -110,7 +110,7 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
             end
             testCase.verifyEqual(rootCause.identifier, ...
                 'OPENMINDS_MATLAB:PropertyValidators:InvalidDateTimeText');
-            testCase.verifySubstring(rootCause.message, '"startTime"');
+            testCase.verifySubstring(rootCause.message, 'startTime');
             testCase.verifySubstring(rootCause.message, '"not-a-timestamp"');
         end
     end
