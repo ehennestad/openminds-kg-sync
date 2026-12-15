@@ -291,6 +291,24 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
                 'Unsupported properties should trigger warning');
         end
 
+        function testDroppedPropertyIsRecordedInTheLog(testCase)
+            % With a log, a dropped property is recorded for the caller to
+            % report, instead of warned about for this one instance.
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/test-123', ...
+                'x_type', 'https://openminds.ebrains.eu/core/Person', ...
+                'https___openminds_ebrains_eu_vocab_givenName', 'John', ...
+                'https___openminds_ebrains_eu_vocab_unsupportedProperty', 'value');
+            droppedProperties = omkg.internal.conversion.DroppedPropertyLog();
+
+            testCase.verifyWarningFree(@() omkg.internal.conversion.convertKgNode( ...
+                {kgNode, kgNode}, DroppedProperties=droppedProperties));
+
+            testCase.verifyEqual(droppedProperties.TypeNames, "openminds.core.actors.Person")
+            testCase.verifyEqual(droppedProperties.PropertyNames, "unsupportedProperty")
+            testCase.verifyEqual(droppedProperties.Counts, 2)
+        end
+
         function testConvertNodeWithAtFormKeywords(testCase)
             % Test that nodes with at_-form keywords (at_id, at_type) convert
             % identically to nodes with jsondecode's x_-form keywords

@@ -12,6 +12,10 @@ function [instances, nextPageFcn, numListed] = kglist(type, kgOptions, options)
 %                 out, and every such instance is reported in one warning
 %                 (OMKG:kglist:ConversionFailed) with its identifier and
 %                 the reason, so the array may be shorter than the page.
+%                 Properties the openMINDS type does not declare are
+%                 dropped, and reported in one warning for the page
+%                 (OMKG:ConvertKgNode:UnsupportedProperty) with the number
+%                 of instances each was dropped from.
 %   nextPageFcn - Function handle that lists the next page with the same
 %                 options (space, stage, filter, server, client). The
 %                 offset advances by the number of instances the Knowledge
@@ -86,9 +90,14 @@ function [instances, nextPageFcn, numListed] = kglist(type, kgOptions, options)
     failed = struct('Identifier', cell(1, numListed), 'Reason', cell(1, numListed));
     numFailed = 0;
 
+    droppedProperties = omkg.internal.conversion.DroppedPropertyLog();
     for i = 1:numListed
         try
-            converted{i} = omkg.internal.conversion.convertKgNode(data{i});
+            % Counted only for the instances that convert and are returned
+            nodeDroppedProperties = omkg.internal.conversion.DroppedPropertyLog();
+            converted{i} = omkg.internal.conversion.convertKgNode(data{i}, ...
+                DroppedProperties=nodeDroppedProperties);
+            droppedProperties.append(nodeDroppedProperties)
         catch ME
             numFailed = numFailed + 1;
             failed(numFailed).Identifier = string(data{i}.at_id);
@@ -104,6 +113,7 @@ function [instances, nextPageFcn, numListed] = kglist(type, kgOptions, options)
     if ~isempty(converted)
         instances = [converted{:}];
     end
+    droppedProperties.report()
     reportFailedConversions(failed, numListed)
 
     pageRequest.from = pageRequest.from + numListed;
