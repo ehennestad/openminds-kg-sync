@@ -201,10 +201,13 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
 
             result = obj.CreateResponse;
             if isempty(result)
-                % Generate a default response
+                % The response is the created instance, and the @id of a KG
+                % instance is its full instance IRI. The KG mints the UUID
+                % when the request carries none.
                 result = struct();
                 result.data = struct();
-                result.data.x_id = "generated-" + string(java.util.UUID.randomUUID());
+                result.data.x_id = omkg.constants.KgInstanceIRIPrefix + "/" + ...
+                    string(matlab.lang.internal.uuid());
             end
         end
 
@@ -226,10 +229,14 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
 
             result = obj.CreateResponse;
             if isempty(result)
-                % Generate a default response with the provided ID
+                % The response is the created instance, and the @id of a KG
+                % instance is its full instance IRI. The request may carry
+                % either that IRI or the bare UUID, as the real client
+                % accepts both.
                 result = struct();
                 result.data = struct();
-                result.data.x_id = identifier;
+                result.data.x_id = omkg.constants.KgInstanceIRIPrefix + "/" + ...
+                    omkg.util.getIdentifierUUID(identifier);
             end
         end
 
@@ -465,10 +472,13 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
             % Default bulk response
             obj.setBulkResponse({obj.createMockInstance(), obj.createMockInstance()});
 
-            % Default create response
+            % Default create response. The @id of a created instance is its
+            % KG instance IRI, which is the form the toolbox recognises as
+            % an identifier the KG already holds.
             createResp = struct();
             createResp.data = struct();
-            createResp.data.x_id = "mock-created-id";
+            createResp.data.x_id = omkg.constants.KgInstanceIRIPrefix + ...
+                "/9bd9fd06-9a2c-4e8f-a1c7-3e3b2d9a4f21";
             obj.setCreateResponse(createResp);
         end
 
