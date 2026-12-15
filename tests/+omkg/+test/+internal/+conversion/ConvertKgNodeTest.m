@@ -395,6 +395,31 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
             testCase.verifyEqual(omNode.value, -0.25)
         end
 
+        function testDecimalCommaTextFailsTheConversion(testCase)
+            % str2double reads "0,25" as 25, so a decimal comma is refused
+            % instead of read as a different number.
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/test-123', ...
+                'x_type', 'https://openminds.ebrains.eu/core/QuantitativeValue', ...
+                'https___schema_org_value', '0,25');
+
+            testCase.verifyError(@() omkg.internal.conversion.convertKgNode(kgNode), ...
+                'OMKG:ConvertKGNode:ConversionFailed')
+        end
+
+        function testDateTextIsPassedOnAsText(testCase)
+            % Text for a property that is not a number reaches openMINDS,
+            % which reads date text itself.
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/dataset-version-1', ...
+                'x_type', {{'https://openminds.om-i.org/types/DatasetVersion'}}, ...
+                'https___openminds_om_i_org_props_releaseDate', '2023-05-05');
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            testCase.verifyEqual(omNode.releaseDate, datetime(2023, 5, 5))
+        end
+
         function testTextThatIsNotANumberFailsTheConversion(testCase)
             % Text that is not a number is reported with the instance,
             % and the cause names the property and the text.

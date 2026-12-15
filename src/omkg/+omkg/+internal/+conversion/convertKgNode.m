@@ -127,7 +127,8 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
             currentPropertyValue = string(currentPropertyValue);
             if isnumeric(omDummyNode.(currentPropertyName))
                 try
-                    currentPropertyValue = readNumberText(currentPropertyValue, currentPropertyName);
+                    currentPropertyValue = readNumberText(currentPropertyValue, currentPropertyName, ...
+                        isinteger(omDummyNode.(currentPropertyName)));
                 catch MECause
                     ME = MException("OMKG:ConvertKGNode:ConversionFailed", "%s", ...
                         failureMessage(class(omDummyNode), identifier, options.Ancestors));
@@ -167,14 +168,21 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
     end
 end
 
-function number = readNumberText(text, propertyName)
+function number = readNumberText(text, propertyName, isWholeNumber)
 % readNumberText - Read text given for a number property as a number
 %
-%   Text that is not a number raises OMKG:ConvertKgNode:InvalidNumberText,
-%   naming the property and the text, instead of becoming NaN.
+%   Accepts a decimal number with an optional sign, fraction and exponent,
+%   such as "2", "-0.25" or "1e-3", and NaN and Inf. Other text, such as
+%   "0,25" or "about two", raises OMKG:ConvertKgNode:InvalidNumberText,
+%   naming the property and the text. str2double alone would read "0,25"
+%   as 25. With isWholeNumber, the number must also be whole, for an
+%   integer property.
 
-    number = str2double(text);
-    if isnan(number) && ~strcmpi(strtrim(text), "NaN")
+    numberPattern = "^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$|^[+-]?(NaN|Inf)$";
+    trimmedText = strtrim(text);
+    isNumberText = ~isempty(regexpi(trimmedText, numberPattern, "once"));
+    number = str2double(trimmedText);
+    if ~isNumberText || (isWholeNumber && number ~= round(number))
         error("OMKG:ConvertKgNode:InvalidNumberText", ...
             "Could not read ""%s"" as a number for property ""%s"".", text, propertyName)
     end
