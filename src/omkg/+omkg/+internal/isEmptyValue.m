@@ -5,17 +5,20 @@ function tf = isEmptyValue(value)
 %   tf = omkg.internal.isEmptyValue(value)
 %
 % Input Arguments:
-%   value - The candidate property value.
+%   value - The candidate property value: a value decoded from a KG
+%       payload, or a field of an instance's toStruct().
 %
 % Output Arguments:
-%   tf (1,1) logical - True if the value is empty, or a string holding no
-%       text.
+%   tf (1,1) logical - True if the value is empty, missing, or text with
+%       no characters.
 %
-%   isempty alone does not say so: "" is a 1-by-1 string, and an unset
-%   (1,1) string property holds exactly that, so a filter on isempty
-%   keeps every unset scalar string property while dropping unset lists.
-%   The rule applied here is the one openMINDS uses for the same question
-%   in ControlledTerm.isEmptyValue, which is private there.
+%   An unset openMINDS text property holds an empty string array, and
+%   jsondecode gives null as []; isempty covers both. Text with no
+%   characters ("", or '' as jsondecode gives it) also counts as empty.
+%   openMINDS keeps "" as a value and checks it against the property's
+%   pattern, so a "" from the KG for a property with a pattern would fail
+%   the conversion of the whole instance. The KG holds "" for optional
+%   text such as DatasetVersion.fullName, where it carries no information.
 
     if isempty(value)
         tf = true;

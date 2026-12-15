@@ -48,7 +48,7 @@ classdef KgIntegrationTest < matlab.unittest.TestCase
             % verify that links are resolved
             firstAuthor = dsv.author(1);
             testCase.verifyClass(firstAuthor, "openminds.core.Person")
-            testCase.verifyTrue(firstAuthor.givenName ~= "", "Expected given name to be different from null")
+            testCase.verifyGreaterThan(strlength(firstAuthor.givenName), 0, "Expected the author to have a given name")
         end
 
         function testSave(testCase)
@@ -71,7 +71,7 @@ classdef KgIntegrationTest < matlab.unittest.TestCase
             savedIdPre = kgsave(person, "space", "myspace");
 
             personFetchedPreEdit = kgpull(savedIdPre);
-            testCase.verifyTrue(personFetchedPreEdit.familyName=="")
+            testCase.verifyEmpty(personFetchedPreEdit.familyName)
 
             personFetchedPreEdit.familyName = 'Doe';
             savedIdPost = kgsave(personFetchedPreEdit, "space", "myspace");
