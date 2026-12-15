@@ -16,6 +16,12 @@ function omNode = downloadMetadata(kgIdentifier, options)
 %
 % Output Arguments:
 %   metadataInstance - The instance of the metadata corresponding to the identifier
+%
+%   A linked instance that is downloaded but cannot be converted stays a
+%   reference in the result, and every such instance is reported in one
+%   warning (OMKG:DownloadMetadata:LinkedInstanceConversionFailed) with
+%   its identifier and the reason. An instance that fails to convert at
+%   the root raises the error instead.
 
     arguments
         kgIdentifier (1,1) string {omkg.validator.mustBeValidKGIdentifier}
@@ -58,11 +64,12 @@ function omNode = downloadMetadata(kgIdentifier, options)
 
     [allNodes, newNodes] = deal({rootNode});
     resolvedIRIs = kgIRI;
+    failedConversions = emptyFailedConversions();
 
     for i = 1:options.NumLinksToResolve
 
         linkedIRIs = omkg.internal.conversion.extractLinkedIdentifiers(newNodes);
-        linkedIRIs = setdiff(linkedIRIs, resolvedIRIs);
+        linkedIRIs = setdiff(linkedIRIs, [resolvedIRIs, failedConversions.Identifier]);
 
         if ~isempty(linkedIRIs)
             % Links the pre-fetch already asked for are not requested
@@ -87,14 +94,11 @@ function omNode = downloadMetadata(kgIdentifier, options)
 
             prefetched = prefetchControlledInstances(kgNodes, cache, ...
                 options.Client, options.Stage, options.Server, prefetched);
-            newNodes = omkg.internal.conversion.convertKgNode(kgNodes);
-
-            if ~iscell(newNodes)
-                newNodes = num2cell(newNodes);
-            end
+            [newNodes, failed] = convertLinkedNodes(kgNodes);
+            failedConversions = [failedConversions, failed]; %#ok<AGROW>
 
             % Reconstruct list of IRIs as response is not same order as request
-            linkedIRIs = cellfun(@(c) c.id, newNodes);
+            linkedIRIs = string(cellfun(@(c) c.id, newNodes, 'UniformOutput', false));
 
             allNodes = [allNodes, newNodes]; %#ok<AGROW>
             resolvedIRIs = [resolvedIRIs, linkedIRIs]; %#ok<AGROW>
@@ -106,9 +110,69 @@ function omNode = downloadMetadata(kgIdentifier, options)
     if options.Verbose
         fprintf('Done.\n');
     end
+    reportFailedConversions(failedConversions)
 
     omkg.internal.resolveLinks(allNodes{1}, resolvedIRIs(2:end), allNodes(2:end))
     omNode = allNodes{1};
+end
+
+function [omNodes, failed] = convertLinkedNodes(kgNodes)
+% convertLinkedNodes - Convert linked nodes one by one, collecting failures
+%
+%   A linked node that cannot be converted is left out, so the link to it
+%   stays a reference, and the rest of the pull goes on. omNodes is a cell
+%   row of the converted nodes; failed lists the identifier of each node
+%   left out and the reason.
+
+    omNodes = cell(1, numel(kgNodes));
+    failed = emptyFailedConversions();
+    for i = 1:numel(kgNodes)
+        try
+            omNodes{i} = omkg.internal.conversion.convertKgNode(kgNodes{i});
+        catch conversionError
+            failed(end+1) = struct( ...
+                'Identifier', string(omkg.internal.conversion.getNodeKeywords(kgNodes{i}, "@id")), ...
+                'Reason', deepestCauseMessage(conversionError)); %#ok<AGROW>
+        end
+    end
+    omNodes = omNodes(~cellfun(@isempty, omNodes));
+end
+
+function failed = emptyFailedConversions()
+    failed = reshape(struct('Identifier', {}, 'Reason', {}), 1, 0);
+end
+
+function reportFailedConversions(failed)
+% reportFailedConversions - One warning naming each linked node left out
+%
+%   Only the first few are named, so a deep pull cannot bury the rest of
+%   the session's output.
+
+    maxNamed = 10;
+    if isempty(failed)
+        return
+    end
+    named = failed(1:min(numel(failed), maxNamed));
+    details = arrayfun(@(entry) sprintf('  %s: %s', entry.Identifier, entry.Reason), ...
+        named, 'UniformOutput', false);
+    if numel(failed) > maxNamed
+        details{end+1} = sprintf('  ...and %d more', numel(failed) - maxNamed);
+    end
+    warning('OMKG:DownloadMetadata:LinkedInstanceConversionFailed', ...
+        ['%d linked instances could not be converted and are left as ', ...
+        'references:\n%s'], numel(failed), strjoin(details, newline))
+end
+
+function message = deepestCauseMessage(ME)
+% deepestCauseMessage - First line of the innermost cause's message
+%
+%   The innermost cause names what was wrong with the data; the outer
+%   messages only say which instance it was.
+
+    while ~isempty(ME.cause)
+        ME = ME.cause{1};
+    end
+    message = string(strtok(ME.message, newline));
 end
 
 function prefetched = emptyPrefetchedNodes()
