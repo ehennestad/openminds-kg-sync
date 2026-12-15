@@ -134,11 +134,15 @@ classdef KGResolver < openminds.interface.LinkResolver
         %   before downloadMetadata runs checkEnvironment, so that the
         %   error names the link and does not tell the user to clear the
         %   openMINDS instances in memory, which include the instance that
-        %   holds the link.
-            pinnedVersion = omkg.getpref("KgOpenMINDSVersion");
-            pinnedVersionStr = sprintf("v%d.0", pinnedVersion);
-            activeVersionStr = openminds.version();
-            if ~strcmp(activeVersionStr, pinnedVersionStr)
+        %   holds the link. Selecting the pinned version again keeps that
+        %   instance usable: openminds.selectModelVersion notes that MATLAB
+        %   loads the classes of a newly selected version only once no
+        %   instance holds those of the previous one, so the classes in
+        %   memory are still those of the pinned version.
+            [isPinned, pinnedVersionStr, activeVersionStr] = ...
+                omkg.internal.isPinnedOpenMindsVersionActive();
+            if ~isPinned
+                pinnedVersion = omkg.getpref("KgOpenMINDSVersion");
                 error("OMKG:KGResolver:OpenMindsVersionMismatch", ...
                     ['Could not resolve the link "%s". Knowledge Graph links are ', ...
                     'resolved under openMINDS %s (preference "KgOpenMINDSVersion"), ', ...

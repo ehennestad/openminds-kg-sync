@@ -101,6 +101,8 @@ classdef KGResolverTest < matlab.unittest.TestCase
             testCase.verifySubstring(resolveError.message, activeVersion)
             testCase.verifySubstring(resolveError.message, sprintf("openminds.version(%d)", pinnedVersion))
             testCase.verifyTrue(personStub.IsReference, 'The reference must be left unresolved')
+            testCase.verifyEmpty(testCase.MockClient.Calls, ...
+                'The version must be checked before anything is downloaded')
         end
 
         function testResolveNodePopulatesTypedReferenceInPlace(testCase)
