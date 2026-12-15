@@ -14,9 +14,7 @@ classdef GetControlledInstanceIRITest < matlab.unittest.TestCase
 
     methods (TestClassSetup)
         function pinOpenMindsVersion(testCase)
-            originalVersion = openminds.version();
-            openminds.version("v4.0");
-            testCase.addTeardown(@() openminds.version(originalVersion));
+            testCase.applyFixture(omkg.test.fixtures.KgOpenMindsVersionFixture());
         end
     end
 

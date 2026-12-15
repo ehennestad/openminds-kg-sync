@@ -11,16 +11,9 @@ classdef SelectCanonicalInstanceIRITest < matlab.unittest.TestCase
         InstancePrefix = "https://openminds.om-i.org/instances/"
     end
 
-    properties (Access = private)
-        OriginalOpenMindsVersion
-    end
-
     methods (TestClassSetup)
         function pinOpenMindsVersion(testCase)
-            testCase.OriginalOpenMindsVersion = openminds.version();
-            openminds.version("v4.0");
-            testCase.addTeardown(@() ...
-                openminds.version(testCase.OriginalOpenMindsVersion));
+            testCase.applyFixture(omkg.test.fixtures.KgOpenMindsVersionFixture());
         end
     end
 
