@@ -360,22 +360,63 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
                 'Should handle char properties');
         end
 
-        function testConvertCharWithConversionPreference(testCase)
-            % Test char to string conversion when preference is set
-            originalPref = getpref('omkg', 'ConvertChar', false);
-            setpref('omkg', 'ConvertChar', true);
-
-            cleanupObj = onCleanup(@() setpref('omkg', 'ConvertChar', originalPref));
-
+        function testCharPropertyIsStoredAsText(testCase)
             kgNode = struct(...
                 'x_id', 'https://kg.ebrains.eu/api/instances/test-123', ...
                 'x_type', 'https://openminds.ebrains.eu/core/Person', ...
-                'https___schema_org_givenName', char('John'));
+                'https___schema_org_givenName', 'John');
 
             omNode = omkg.internal.conversion.convertKgNode(kgNode);
 
-            testCase.verifyTrue(isa(omNode, 'openminds.Node'), ...
-                'Should convert char to string when preference is set');
+            testCase.verifyEqual(omNode.givenName, "John")
+        end
+
+        function testNumberTextIsReadAsNumber(testCase)
+            % The KG writes some numbers as text. A one-character number
+            % must not become its character code ('2' is 50).
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/test-123', ...
+                'x_type', 'https://openminds.ebrains.eu/core/QuantitativeValue', ...
+                'https___schema_org_value', '2');
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            testCase.verifyEqual(omNode.value, 2)
+        end
+
+        function testDecimalNumberTextIsReadAsNumber(testCase)
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/test-123', ...
+                'x_type', 'https://openminds.ebrains.eu/core/QuantitativeValue', ...
+                'https___schema_org_value', '-0.25');
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            testCase.verifyEqual(omNode.value, -0.25)
+        end
+
+        function testTextThatIsNotANumberFailsTheConversion(testCase)
+            % Text that is not a number is reported with the instance,
+            % and the cause names the property and the text.
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/test-123', ...
+                'x_type', 'https://openminds.ebrains.eu/core/QuantitativeValue', ...
+                'https___schema_org_value', 'about two');
+
+            try
+                omkg.internal.conversion.convertKgNode(kgNode);
+                conversionError = MException.empty();
+            catch conversionError
+                % Inspected below
+            end
+
+            testCase.assertNotEmpty(conversionError, 'Expected convertKgNode to error')
+            testCase.verifyEqual(conversionError.identifier, 'OMKG:ConvertKGNode:ConversionFailed')
+            testCase.verifySubstring(conversionError.message, 'test-123')
+            testCase.assertNumElements(conversionError.cause, 1)
+            testCase.verifyEqual(conversionError.cause{1}.identifier, ...
+                'OMKG:ConvertKgNode:InvalidNumberText')
+            testCase.verifySubstring(conversionError.cause{1}.message, '"about two"')
         end
 
         function testConvertNumericProperty(testCase)

@@ -119,12 +119,20 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
                     currentPropertyValue, "Ancestors", [options.Ancestors, enclosingNode]);
             end
         elseif ischar(currentPropertyValue)
-            % Todo: Consider if this should be added to user preferences class.
-            convertChar = getpref('omkg', 'ConvertChar', false);
-            if convertChar
-                % If string, text numbers are correctly converted to numerics,
-                % if char they are converted to numeric arrays...
-                currentPropertyValue = string(currentPropertyValue);
+            % The KG writes some numbers as text, e.g. a QuantitativeValue
+            % value of "2". MATLAB converts a char to a number by its
+            % character codes ('2' becomes 50), so text is read as a
+            % number by the property's type, and passed on as a string
+            % otherwise.
+            currentPropertyValue = string(currentPropertyValue);
+            if isnumeric(omDummyNode.(currentPropertyName))
+                try
+                    currentPropertyValue = readNumberText(currentPropertyValue, currentPropertyName);
+                catch MECause
+                    ME = MException("OMKG:ConvertKGNode:ConversionFailed", "%s", ...
+                        failureMessage(class(omDummyNode), identifier, options.Ancestors));
+                    throw(ME.addCause(MECause))
+                end
             end
         else
             % pass : value should not need processing
@@ -156,6 +164,19 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
             ME = ME.addCause(MECause);
             throw(ME)
         end
+    end
+end
+
+function number = readNumberText(text, propertyName)
+% readNumberText - Read text given for a number property as a number
+%
+%   Text that is not a number raises OMKG:ConvertKgNode:InvalidNumberText,
+%   naming the property and the text, instead of becoming NaN.
+
+    number = str2double(text);
+    if isnan(number) && ~strcmpi(strtrim(text), "NaN")
+        error("OMKG:ConvertKgNode:InvalidNumberText", ...
+            "Could not read ""%s"" as a number for property ""%s"".", text, propertyName)
     end
 end
 
