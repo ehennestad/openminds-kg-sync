@@ -378,8 +378,8 @@ classdef DownloadMetadataTest < matlab.unittest.TestCase
             testCase.MockClient.setInstanceResponse(mainNode);
             testCase.MockClient.setBulkResponse({contactNode, orcidNode});
 
-            % lastwarn records only warnings that are enabled, so the
-            % warning is left on and shows in the test output.
+            testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture( ...
+                "OMKG:DownloadMetadata:LinkedInstanceConversionFailed"));
             lastwarn("");
             result = omkg.sync.downloadMetadata(testCase.TestUUID, ...
                 'Client', testCase.MockClient, 'NumLinksToResolve', 1);
