@@ -188,6 +188,21 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
             testCase.verifyEqual(omNode.type, "section_custom");
         end
 
+        function testTwoLegacyNamesOfOneTypeAreRead(testCase)
+            % A Periodical on the production Knowledge Graph carries its
+            % name and abbreviation only under "fullName" and "shortName".
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/periodical-1', ...
+                'x_type', {{'https://openminds.om-i.org/types/Periodical'}}, ...
+                'https___openminds_om_i_org_props_fullName', 'Journal of Neuroscience', ...
+                'https___openminds_om_i_org_props_shortName', 'J Neurosci');
+
+            omNode = testCase.verifyWarningFree(@() omkg.internal.conversion.convertKgNode(kgNode));
+
+            testCase.verifyEqual(omNode.name, "Journal of Neuroscience");
+            testCase.verifyEqual(omNode.abbreviation, "J Neurosci");
+        end
+
         function testUnmappedLegacyNameIsStillReported(testCase)
             % A name with no v4 counterpart keeps the unsupported-property
             % warning, so nothing is dropped in silence.
