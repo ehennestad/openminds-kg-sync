@@ -73,6 +73,38 @@ classdef KGResolverTest < matlab.unittest.TestCase
             testCase.verifyFalse(resolver.canResolve("https://example.org/other"))
         end
 
+        function testResolveNodeNamesTheLinkWhenAnotherVersionIsActive(testCase)
+            % Pinning the preference to another version stands in for
+            % switching the active version after the instance was pulled.
+            % The preference is restored before the registry teardown,
+            % which runs checkEnvironment.
+            resolver = testCase.createResolver();
+            personStub = openminds.core.Person('id', testCase.PersonIri, 'IsReference', true);
+            activeVersion = openminds.version();
+            originalPinnedVersion = omkg.getpref("KgOpenMINDSVersion");
+            pinnedVersion = originalPinnedVersion + 1;
+            omkg.setpref("KgOpenMINDSVersion", pinnedVersion);
+            testCase.addTeardown(@() omkg.setpref("KgOpenMINDSVersion", originalPinnedVersion))
+
+            try
+                resolver.resolveNode(personStub);
+                resolveError = MException.empty();
+            catch resolveError
+                % Inspected below
+            end
+
+            testCase.assertNotEmpty(resolveError, 'Expected resolveNode to error')
+            testCase.verifyEqual(string(resolveError.identifier), ...
+                "OMKG:KGResolver:OpenMindsVersionMismatch")
+            testCase.verifySubstring(resolveError.message, testCase.PersonIri)
+            testCase.verifySubstring(resolveError.message, sprintf("v%d.0", pinnedVersion))
+            testCase.verifySubstring(resolveError.message, activeVersion)
+            testCase.verifySubstring(resolveError.message, sprintf("openminds.version(%d)", pinnedVersion))
+            testCase.verifyTrue(personStub.IsReference, 'The reference must be left unresolved')
+            testCase.verifyEmpty(testCase.MockClient.Calls, ...
+                'The version must be checked before anything is downloaded')
+        end
+
         function testResolveNodePopulatesTypedReferenceInPlace(testCase)
             resolver = testCase.createResolver();
             personStub = openminds.core.Person('id', testCase.PersonIri, 'IsReference', true);

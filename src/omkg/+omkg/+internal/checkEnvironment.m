@@ -8,14 +8,10 @@ function checkEnvironment()
 %   instances of them exist, so the user switches it after clearing any
 %   openMINDS instances.
 
-    % The KG does not expose which openMINDS schema version it serves (and
-    % may run mixed versions across spaces), so the expected version is a
-    % pinned preference rather than something detected at runtime.
     pinnedVersion = omkg.getpref("KgOpenMINDSVersion");
-    expectedVersionStr = sprintf("v%d.0", pinnedVersion);
-
-    currentVersionStr = openminds.version();
-    if ~strcmp(currentVersionStr, expectedVersionStr)
+    [isPinned, expectedVersionStr, currentVersionStr] = ...
+        omkg.internal.isPinnedOpenMindsVersionActive();
+    if ~isPinned
         error("OMKG:checkEnvironment:OpenMindsVersionMismatch", ...
             ['The Knowledge Graph is pinned to openMINDS %s (preference ', ...
             '"KgOpenMINDSVersion"), but openMINDS_MATLAB is on %s. Clear ', ...
