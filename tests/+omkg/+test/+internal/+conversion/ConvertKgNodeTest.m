@@ -13,9 +13,8 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
     end
 
     methods (TestClassSetup)
-        function setupTestEnvironment(testCase) %#ok<MANU>
-            % Ensure openMINDS environment is available
-            omkg.internal.checkEnvironment();
+        function setupTestEnvironment(testCase)
+            testCase.applyFixture(omkg.test.fixtures.KgOpenMindsVersionFixture());
         end
     end
 
