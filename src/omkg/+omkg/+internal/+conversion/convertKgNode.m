@@ -33,6 +33,12 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
 %    The recursion below extends the chain by one element for every
 %    level of embedding.
 %
+%  - DroppedProperties - Default: []. An
+%    omkg.internal.conversion.DroppedPropertyLog that records each property
+%    the openMINDS type does not declare, for the caller to report once
+%    for many instances. When empty, each dropped property is warned
+%    about as it is dropped (OMKG:ConvertKgNode:UnsupportedProperty).
+%
 % Output Arguments:
 %   omNode - Converted openMINDS node or an array of openMINDS nodes if
 %       multiple input kgNode structures are provided.
@@ -41,6 +47,8 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
         kgNode (1,:) {mustBeA(kgNode, ["struct", "cell"])} % Metadata node/instance returned from the instances api endpoint
         omReferenceNode {mustBeA(omReferenceNode, ["double", "openminds.Node"])} = []
         options.Ancestors {mustBeA(options.Ancestors, ["double", "struct"])} = [];
+        options.DroppedProperties {mustBeA(options.DroppedProperties, ...
+            ["double", "omkg.internal.conversion.DroppedPropertyLog"])} = []
     end
 
     % Hand structs to openMINDS in the at_ form it expects for keywords
@@ -57,7 +65,8 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
                 % property, so the position locates the element within it.
                 ancestors(end).Index = i;
             end
-            omNode{i} = omkg.internal.conversion.convertKgNode(kgNode{i}, "Ancestors", ancestors);
+            omNode{i} = omkg.internal.conversion.convertKgNode(kgNode{i}, ...
+                "Ancestors", ancestors, "DroppedProperties", options.DroppedProperties);
         end
 
         omNode = omkg.util.concatTypesIfHomogeneous(omNode);
@@ -94,7 +103,11 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
         currentPropertyValue = processedKgNode.(currentPropertyName);
 
         if ~isprop(omDummyNode, currentPropertyName)
-            showUnsupportedPropertyWarning(class(omDummyNode), currentPropertyName)
+            if isempty(options.DroppedProperties)
+                showUnsupportedPropertyWarning(class(omDummyNode), currentPropertyName)
+            else
+                options.DroppedProperties.record(class(omDummyNode), currentPropertyName)
+            end
             toKeep(i) = false;
             continue
         end
@@ -122,7 +135,8 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
                     'PropertyName', string(currentPropertyName), ...
                     'Index', []);
                 currentPropertyValue = omkg.internal.conversion.convertKgNode(...
-                    currentPropertyValue, "Ancestors", [options.Ancestors, enclosingNode]);
+                    currentPropertyValue, "Ancestors", [options.Ancestors, enclosingNode], ...
+                    "DroppedProperties", options.DroppedProperties);
             end
         elseif ischar(currentPropertyValue)
             % Todo: Consider if this should be added to user preferences class.

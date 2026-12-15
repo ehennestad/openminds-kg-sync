@@ -54,7 +54,11 @@ function omNode = downloadMetadata(kgIdentifier, options)
         options.Client, options.Stage, options.Server, prefetched);
 
     kgIRI = omkg.internal.conversion.getNodeKeywords(kgNode, "@id");
-    rootNode = omkg.internal.conversion.convertKgNode(kgNode, options.ReferenceNode);
+    % Properties the openMINDS types do not declare are reported in one
+    % warning for the whole pull, not once per instance.
+    droppedProperties = omkg.internal.conversion.DroppedPropertyLog();
+    rootNode = omkg.internal.conversion.convertKgNode(kgNode, options.ReferenceNode, ...
+        "DroppedProperties", droppedProperties);
 
     [allNodes, newNodes] = deal({rootNode});
     resolvedIRIs = kgIRI;
@@ -87,7 +91,8 @@ function omNode = downloadMetadata(kgIdentifier, options)
 
             prefetched = prefetchControlledInstances(kgNodes, cache, ...
                 options.Client, options.Stage, options.Server, prefetched);
-            newNodes = omkg.internal.conversion.convertKgNode(kgNodes);
+            newNodes = omkg.internal.conversion.convertKgNode(kgNodes, ...
+                "DroppedProperties", droppedProperties);
 
             if ~iscell(newNodes)
                 newNodes = num2cell(newNodes);
@@ -106,6 +111,7 @@ function omNode = downloadMetadata(kgIdentifier, options)
     if options.Verbose
         fprintf('Done.\n');
     end
+    droppedProperties.report()
 
     omkg.internal.resolveLinks(allNodes{1}, resolvedIRIs(2:end), allNodes(2:end))
     omNode = allNodes{1};

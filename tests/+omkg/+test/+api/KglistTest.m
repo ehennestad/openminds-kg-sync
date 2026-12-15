@@ -221,6 +221,33 @@ classdef KglistTest < matlab.unittest.TestCase
             end
         end
 
+        function testDroppedPropertyIsReportedOncePerPage(testCase)
+            % A property the v4 type does not declare is dropped from every
+            % instance that has it, and reported in one warning for the
+            % page with the number of instances, not once per instance.
+            type = openminds.enum.Types.DatasetVersion;
+            kgNodes = arrayfun(@(i) struct(...
+                'x_id', sprintf('https://kg.ebrains.eu/api/instances/dataset-version-%d', i), ...
+                'x_type', 'https://openminds.om-i.org/types/DatasetVersion', ...
+                'https___openminds_om_i_org_props_shortName', sprintf('dsv %d', i), ...
+                'https___openminds_om_i_org_props_type', ...
+                    struct('x_id', 'https://kg.ebrains.eu/api/instances/x')), ...
+                1:3, 'UniformOutput', false);
+            mockClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
+            mockClient.setPagedListResponse(kgNodes, 'PageSizeCap', 3);
+            listFcn = @() kglist(type, 'size', uint64(3), 'Client', mockClient);
+
+            testCase.verifyThat(listFcn, ...
+                matlab.unittest.constraints.IssuesWarnings(...
+                    {'OMKG:ConvertKgNode:UnsupportedProperty'}, 'RespectingCount', true), ...
+                'The dropped property belongs in one warning for the page');
+
+            mockClient.setPagedListResponse(kgNodes, 'PageSizeCap', 3);
+            message = testCase.captureConversionWarning(listFcn, 1, ...
+                "OMKG:ConvertKgNode:UnsupportedProperty");
+            testCase.verifySubstring(message, "DatasetVersion.type (3 instances)")
+        end
+
         function testPageThatFullyConvertsIsNotReported(testCase)
             % Nothing is reported when nothing was left out.
             type = openminds.enum.Types.Person;
@@ -459,8 +486,8 @@ classdef KglistTest < matlab.unittest.TestCase
                 testCase (1,1) matlab.unittest.TestCase
                 listFcn (1,1) function_handle
                 numOutputs (1,1) double {mustBeInteger, mustBePositive} = 1
+                warningId (1,1) string = "OMKG:kglist:ConversionFailed"
             end
-            warningId = "OMKG:kglist:ConversionFailed";
             testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture(warningId));
 
             lastwarn("");
