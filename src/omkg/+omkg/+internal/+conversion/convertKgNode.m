@@ -119,13 +119,21 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
                     currentPropertyValue, "Ancestors", [options.Ancestors, enclosingNode]);
             end
         elseif ischar(currentPropertyValue)
-            % The KG writes some numbers as text, e.g. a QuantitativeValue
-            % value of "2". MATLAB converts a char to a number by its
-            % character codes ('2' becomes 50), so text is read as a
-            % number by the property's type, and passed on as a string
-            % otherwise.
+            % The KG writes some links and numbers as text. MATLAB converts
+            % a char to a number by its character codes ('2' becomes 50),
+            % so text is read by the property's type: as a link, as a
+            % number, or passed on as a string.
             currentPropertyValue = string(currentPropertyValue);
-            if isnumeric(omDummyNode.(currentPropertyName))
+            if isKgIdentifierText(currentPropertyValue) ...
+                    && openminds.introspection.fromInstance(omDummyNode) ...
+                        .isPropertyWithLinkedType(currentPropertyName)
+                % Some KG instances hold a link as the bare UUID of the
+                % linked instance, e.g. CellPatching.performedBy, instead
+                % of {"@id": ...}. It is read as that link.
+                linkNode = struct("at_id", char(toKgInstanceIRI(currentPropertyValue)));
+                currentPropertyValue = convertLinkedNodes(linkNode, ...
+                    omDummyNode.(currentPropertyName), controlledInstanceCache);
+            elseif isnumeric(omDummyNode.(currentPropertyName))
                 try
                     currentPropertyValue = readNumberText(currentPropertyValue, currentPropertyName, ...
                         isinteger(omDummyNode.(currentPropertyName)));
@@ -166,6 +174,30 @@ function omNode = convertKgNode(kgNode, omReferenceNode, options)
             throw(ME)
         end
     end
+end
+
+function tf = isKgIdentifierText(text)
+% isKgIdentifierText - Whether text is a KG instance UUID or IRI
+    uuidPattern = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+    instancePrefix = regexptranslate("escape", kgInstanceIRIPrefix());
+    tf = matches(text, regexpPattern("^(" + instancePrefix + ")?" + uuidPattern + "$"));
+end
+
+function iri = toKgInstanceIRI(text)
+% toKgInstanceIRI - The KG instance IRI of a UUID or IRI given as text
+    if startsWith(text, kgInstanceIRIPrefix())
+        iri = text;
+    else
+        iri = kgInstanceIRIPrefix() + text;
+    end
+end
+
+function prefix = kgInstanceIRIPrefix()
+% kgInstanceIRIPrefix - The KG instance IRI up to the UUID
+%
+%   omkg.constants.KgInstanceIRIPrefix ends at "/instances", without the
+%   slash before the UUID.
+    prefix = string(omkg.constants.KgInstanceIRIPrefix) + "/";
 end
 
 function number = readNumberText(text, propertyName, isWholeNumber)
