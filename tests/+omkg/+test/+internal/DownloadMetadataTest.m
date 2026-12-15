@@ -348,6 +348,52 @@ classdef DownloadMetadataTest < matlab.unittest.TestCase
                 'The link that could not be retrieved should stay a reference')
         end
 
+        function testFailedLinkedConversionLeavesAReference(testCase)
+            % A linked node that cannot be converted must not abort the
+            % pull: the link stays a reference, the other links are
+            % resolved, and the failure is reported in one warning.
+            testCase.useIdentityPolicy("openminds");
+            contactUuid = "123e4567-e89b-12d3-a456-426614174000";
+            orcidUuid = "123e4567-e89b-12d3-a456-426614174001";
+            orcidKgIri = "https://kg.ebrains.eu/api/instances/" + orcidUuid;
+
+            mainNode = struct();
+            mainNode.x_id = "https://kg.ebrains.eu/api/instances/" + testCase.TestUUID;
+            mainNode.x_type = "https://openminds.ebrains.eu/core/Person";
+            mainNode.givenName = "John";
+            mainNode.contactInformation = struct('x_id', "https://kg.ebrains.eu/api/instances/" + contactUuid);
+            mainNode.digitalIdentifier = struct('x_id', orcidKgIri);
+
+            contactNode = struct();
+            contactNode.x_id = "https://kg.ebrains.eu/api/instances/" + contactUuid;
+            contactNode.x_type = "https://openminds.ebrains.eu/core/ContactInformation";
+            contactNode.email = "john.doe@example.com";
+
+            % An ORCID identifier must match the ORCID pattern
+            orcidNode = struct();
+            orcidNode.x_id = orcidKgIri;
+            orcidNode.x_type = "https://openminds.ebrains.eu/core/ORCID";
+            orcidNode.identifier = "not-an-orcid";
+
+            testCase.MockClient.setInstanceResponse(mainNode);
+            testCase.MockClient.setBulkResponse({contactNode, orcidNode});
+
+            testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture( ...
+                "OMKG:DownloadMetadata:LinkedInstanceConversionFailed"));
+            lastwarn("");
+            result = omkg.sync.downloadMetadata(testCase.TestUUID, ...
+                'Client', testCase.MockClient, 'NumLinksToResolve', 1);
+            [warningMessage, warningId] = lastwarn();
+
+            testCase.verifyEqual(warningId, 'OMKG:DownloadMetadata:LinkedInstanceConversionFailed')
+            testCase.verifySubstring(warningMessage, char(orcidKgIri), ...
+                'The warning should name the linked instance that failed')
+            testCase.verifyEqual(result.contactInformation.email, "john.doe@example.com", ...
+                'The link that converted should be resolved')
+            testCase.verifyEqual(string(result.getUnresolvedLinkIdentifiers()), orcidKgIri, ...
+                'The link that failed to convert should stay a reference')
+        end
+
         function testDownloadMetadataErrorHandling(testCase)
             % Test error handling in downloadMetadata
             testCase.useIdentityPolicy("openminds");
