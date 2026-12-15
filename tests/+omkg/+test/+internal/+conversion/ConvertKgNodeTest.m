@@ -432,6 +432,33 @@ classdef ConvertKgNodeTest < matlab.unittest.TestCase
                 'Should handle empty cell arrays');
         end
 
+        function testEmptyTextIsKeptAsValue(testCase)
+            % jsondecode gives "" as ''. openMINDS keeps empty text as a
+            % value distinct from an unset property, so it is passed on.
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/test-123', ...
+                'x_type', 'https://openminds.ebrains.eu/core/Person', ...
+                'https___schema_org_givenName', 'John', ...
+                'https___schema_org_familyName', '');
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            testCase.verifyEqual(omNode.familyName, "")
+        end
+
+        function testNullValueLeavesPropertyUnset(testCase)
+            % jsondecode gives null as [].
+            kgNode = struct(...
+                'x_id', 'https://kg.ebrains.eu/api/instances/test-123', ...
+                'x_type', 'https://openminds.ebrains.eu/core/Person', ...
+                'https___schema_org_givenName', 'John', ...
+                'https___schema_org_familyName', []);
+
+            omNode = omkg.internal.conversion.convertKgNode(kgNode);
+
+            testCase.verifyEmpty(omNode.familyName)
+        end
+
         function testConvertCellArrayOfNodes(testCase)
             % Test that cell array input is handled correctly
             kgNodes = {
